@@ -1315,6 +1315,70 @@ body.cal-pop-on{overflow:hidden;}
 @media (min-width:769px){.partido-card{grid-template-columns:minmax(0,1fr) minmax(130px,200px) minmax(0,1fr);}}
 .partido-card .equipo-col{min-width:0;gap:8px;} .partido-card .equipo-nombre{min-width:0;overflow-wrap:break-word;} .partido-card .partido-centro{min-width:0;} .partido-actions{flex-wrap:wrap;}
 .ac-glsbox{margin:-4px 0 10px;display:flex;flex-direction:column;gap:3px;} .ac-gls{font-size:12px;color:#444;line-height:1.45;} .ac-gls b{color:var(--rojo);font-weight:800;} .ac-gls i{color:var(--gris-suave);font-style:normal;}
+
+/* ═════ ESTILO SOBRIO: un color de marca + grises. El color de categoría solo en franjas/puntos ═════ */
+body.sobrio{--sb-tx:#1F1A1C;--sb-tx2:#6B6266;--sb-ln:#E7E2E4;--sb-bg2:#F7F5F6;}
+body.sobrio .btn-rojo,body.sobrio .btn-primary,body.sobrio .btn-verde{background-image:none!important;box-shadow:none!important;}
+body.sobrio .btn-rojo:hover,body.sobrio .btn-primary:hover,body.sobrio .btn-verde:hover{transform:none;box-shadow:0 2px 6px rgba(0,0,0,.12)!important;}
+body.sobrio #btnRecargaTotal{background:#fff!important;color:var(--sb-tx)!important;border:1px solid #ccc!important;}
+/* Pastillas de categoría */
+body.sobrio .cal-tile{background:#fff!important;background-image:none!important;color:var(--sb-tx);border:1px solid var(--sb-ln);border-left:4px solid var(--c,#7B1E3A);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.05);}
+body.sobrio .cal-tile::after{display:none;}
+body.sobrio .cal-tile:hover{transform:none;box-shadow:0 4px 12px rgba(0,0,0,.08);border-color:#d9d2d5;border-left-color:var(--c,#7B1E3A);}
+body.sobrio .cal-tile-cat{color:var(--sb-tx);font-size:1.45rem;}
+body.sobrio .cal-tile-nom{color:var(--sb-tx2);font-weight:600;}
+body.sobrio .cal-tile-nums span{background:var(--sb-bg2);color:var(--sb-tx2);}
+body.sobrio .cal-tile-nums b{color:var(--sb-tx);}
+body.sobrio .cal-tile-bar{background:#EEE9EB;} body.sobrio .cal-tile-bar i{background:var(--c,#7B1E3A);}
+body.sobrio .cal-tile-pie{color:#444;}
+body.sobrio .cal-tile-ir{background:transparent;color:var(--rojo);border:1px solid var(--sb-ln);font-weight:700;}
+/* Ventanas emergentes */
+body.sobrio .cal-pop-cab{background:#fff!important;background-image:none!important;border-top:4px solid var(--c,#7B1E3A);border-bottom:1px solid var(--sb-ln);}
+body.sobrio .cal-pop-cat{color:var(--sb-tx);font-size:1.5rem;} body.sobrio .cal-pop-nom{color:var(--sb-tx2);}
+body.sobrio .cal-pop-cab .btn-outline{border-color:#ddd;}
+/* Indicadores (KPIs) */
+body.sobrio .cal-stat,body.sobrio .stat-card{background:#fff!important;background-image:none!important;color:var(--sb-tx);border:1px solid var(--sb-ln)!important;box-shadow:none;}
+body.sobrio .cal-stat::after,body.sobrio .stat-card::after{display:none;}
+body.sobrio .cal-stat b,body.sobrio .stat-card .sv{color:var(--sb-tx)!important;}
+body.sobrio .cal-stat span,body.sobrio .stat-card .sl{color:var(--sb-tx2)!important;}
+/* Cabeceras de grupo y chips */
+body.sobrio .eqg-cab{background:#fff!important;background-image:none!important;color:var(--sb-tx);border:1px solid var(--sb-ln);border-left:4px solid var(--c);font-size:15px;}
+body.sobrio .eqg-cab small{color:var(--sb-tx2);opacity:1;}
+body.sobrio .cat-chip{background:#fff!important;background-image:none!important;color:var(--sb-tx);border:1px solid var(--sb-ln);box-shadow:inset 3px 0 0 var(--c,#7B1E3A);}
+body.sobrio .eqf-chip,body.sobrio .ac-chip,body.sobrio .eg-chip{color:#444;border-color:var(--sb-ln);background:#fff;box-shadow:none;}
+body.sobrio .eqf-chip.on,body.sobrio .ac-chip.on,body.sobrio .ac-c-sin.on,body.sobrio .ac-c-parcial.on,body.sobrio .ac-c-ok.on{background:var(--sb-tx);border-color:var(--sb-tx);color:#fff;box-shadow:none;}
+body.sobrio .eqf-chip.on{background:var(--sb-tx);}
+body.sobrio .ac-cfg{color:#444;background:#fff;border-color:var(--sb-ln);}
+body.sobrio .gx-eq{background:#fff!important;background-image:none!important;color:var(--sb-tx);opacity:1;border:1px solid var(--sb-ln);border-left:4px solid var(--c);box-shadow:none;}
+body.sobrio .gx-eq.on{box-shadow:0 0 0 2px var(--sb-tx);transform:none;}
+body.sobrio .gx-eq-cat{color:var(--sb-tx2)!important;}
+body.sobrio .fam-hijo.on{background:var(--sb-tx);color:#fff;}
+/* Actas y marcadores */
+body.sobrio .acta-header{background:var(--sb-bg2)!important;color:var(--sb-tx);border:1px solid var(--sb-ln);}
+body.sobrio .acta-score{color:var(--rojo);}
+body.sobrio .ac-mark{color:var(--rojo)!important;text-decoration-thickness:2px;}
+body.sobrio .ac-card{border-left-width:3px;}
+body.sobrio .ac-gol{background:transparent!important;padding:0;font-weight:700;}
+body.sobrio .ac-gol::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:currentColor;vertical-align:1px;}
+body.sobrio .ac-gol.ac-fin{color:#17803D;}
+body.sobrio .ac-fin-btn{background:#fff;color:var(--sb-tx);border-color:#ccc;} body.sobrio .ac-fin-btn:hover{border-color:var(--sb-tx);}
+body.sobrio .ac-finbox{background:var(--sb-bg2);color:var(--sb-tx2);font-weight:600;}
+body.sobrio .ac-gls b{color:var(--sb-tx);}
+body.sobrio .pm-fila.gana .pm-g{background:var(--sb-tx);}
+body.sobrio .pm-est.fin,body.sobrio .mjc-est.fin{background:var(--sb-tx);}
+/* Mi jornada */
+body.sobrio .mjc{box-shadow:0 1px 3px rgba(0,0,0,.06);border:1px solid var(--sb-ln);}
+body.sobrio .mjc-cab{background:#fff!important;background-image:none!important;color:var(--sb-tx);border-bottom:1px solid var(--sb-ln);box-shadow:inset 4px 0 0 var(--c);}
+body.sobrio .mjc-nom{color:var(--sb-tx2);} body.sobrio .mjc-lv{background:var(--sb-bg2);color:var(--sb-tx2);}
+body.sobrio .mjc-est{background:var(--sb-bg2);color:var(--sb-tx);}
+/* Avisos y tarjetas varias */
+body.sobrio .res-rev-btn{background:#fff;color:#92400E;border-color:#E5C07B;}
+body.sobrio .rr-motivo{background:var(--sb-bg2);color:#444;}
+body.sobrio .eqc{border-top:1px solid var(--sb-ln);border-left:4px solid var(--c);box-shadow:0 1px 3px rgba(0,0,0,.05);}
+body.sobrio .eqc:hover{transform:none;}
+body.sobrio .fa-card,body.sobrio .rr-card{border-left-width:4px;}
+body.sobrio .ia-paso>b{background:var(--sb-tx);}
+@media (max-width:768px){#btnEstilo{display:none!important;}}
 </style>
 </head>
 <body>
@@ -1432,6 +1496,8 @@ body.cal-pop-on{overflow:hidden;}
 </button>
 <button id="btnDiagnostico" onclick="diagnosticoSync()" title="Diagnóstico: compara el Sheet conectado con la app"
   style="background:#fff;color:#0B1F3A;border:1px solid #ccc;border-radius:8px;padding:7px 10px;font-size:13px;cursor:pointer;margin-right:8px;display:none;">🩺</button>
+<button id="btnEstilo" onclick="toggleEstilo()" title="Cambiar estilo (sobrio / clásico)"
+  style="background:#fff;color:#1F1A1C;border:1px solid #ccc;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:700;cursor:pointer;margin-right:8px;">Vista</button>
 <button class="btn-logout" onclick="pedirSyncAntesDeLogout()">← Salir</button>
 <button id="btnMasTop" onclick="toggleMenuTop()" aria-label="Más opciones">⋯</button>
     </div>
@@ -2478,8 +2544,49 @@ function cambiarEscala(delta) {
   aplicarEscala(_escalaActual);
 }
 document.addEventListener('DOMContentLoaded', () => aplicarEscala(_escalaActual));
+// ══════════════════════════════════════════════════════
+//  ESTILO SOBRIO (por defecto) / CLÁSICO — se guarda en este dispositivo
+//  Sobrio: un color de marca + grises; emojis solo en el menú
+// ══════════════════════════════════════════════════════
+function _estiloSobrio() { try { return localStorage.getItem('clubos_ed_estilo') !== 'clasico'; } catch (e) { return true; } }
+function toggleEstilo() {
+  const sob = _estiloSobrio();
+  try { localStorage.setItem('clubos_ed_estilo', sob ? 'clasico' : 'sobrio'); } catch (e) {}
+  if (sob) { location.reload(); return; } // volver a clásico: recargar para recuperar los emojis
+  _estiloAplicar(); toast('Estilo sobrio activado');
+}
+const _EMO_RE = /(?:[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{25A0}-\u{25FF}]️?(?:‍[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]️?)*|[\u{1F1E6}-\u{1F1FF}]{2}|️)/gu;
+const _EMO_SEL = 'button, .btn, h1, h2, h3, h4, summary, .ac-chip, .eqf-chip, .ac-gol, .ac-lbl, .cal-tile-ir, .cal-tile-pie, .cal-pop-cat, .cal-pop-nom, .section-header, .ia-pt, .eqc-datos span, .ac-gls b, .ac-finbox, .rr-motivo, .info-box, .ia-nota, .pm-res, .mjc-lv, .mjc-est, .lv-badge, .badge, label, .fb-f span, .eg-chip, .gs-eq span, .eqg-cab span, .cal-stat span, .jb-seg button, .fam-hijo-e, th';
+const _EMO_EXCL = '.sn-btn, #bottomNav, .bn-btn, #sideNav, #navBar, .nav-bar, [data-bt], .bn-ic, #masSheet, .mas-sheet, .side-nav, .mt-item, #btnEstilo, .cal-pop-x, .modal-close, #btnMasTop, select, option, textarea, input, .portada, #portada';
+function _emoLimpiar(raiz) {
+  if (!document.body.classList.contains('sobrio')) return;
+  const base = raiz.nodeType === 3 ? raiz.parentElement : raiz; if (!base || (base.closest && base.closest(_EMO_EXCL))) return;
+  const w = document.createTreeWalker(base, NodeFilter.SHOW_TEXT); const nodos = []; let n;
+  while ((n = w.nextNode())) { _EMO_RE.lastIndex = 0; if (_EMO_RE.test(n.nodeValue)) nodos.push(n); }
+  nodos.forEach(t => {
+    const el = t.parentElement; if (!el || el.closest(_EMO_EXCL) || el.closest('script,style')) return;
+    const host = el.closest('button, a, .btn, td, th, .cal-pop-x') || el;
+    if (!host.textContent.replace(_EMO_RE, '').trim()) return; // icono solo (🗑️, ✅ en una celda…): se deja
+    _EMO_RE.lastIndex = 0; const v = t.nodeValue.replace(_EMO_RE, '').replace(/^\s+/, t.previousSibling ? ' ' : '').replace(/\s{2,}/g, ' ');
+    if (v !== t.nodeValue) t.nodeValue = v;
+  });
+}
+let _emoPend = new Set(), _emoTimer = null;
+function _estiloAplicar() {
+  const sob = _estiloSobrio(); document.body.classList.toggle('sobrio', sob);
+  const b = document.getElementById('btnEstilo'); if (b) b.textContent = sob ? 'Vista clásica' : 'Vista sobria';
+  if (!sob) return;
+  _emoLimpiar(document.body);
+  if (!window._emoObs) {
+    window._emoObs = new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(x => { if (x.nodeType === 1) _emoPend.add(x); else if (x.parentElement) _emoPend.add(x.parentElement); }));
+      if (!_emoTimer) _emoTimer = requestAnimationFrame(() => { _emoTimer = null; const L = [..._emoPend]; _emoPend.clear(); L.forEach(x => x.isConnected && _emoLimpiar(x)); }); });
+    window._emoObs.observe(document.body, { childList: true, subtree: true });
+  }
+}
+document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
-const APP_VERSION = '3.4.0';      // versión de este archivo (súbela al modificarlo)
+
+const APP_VERSION = '3.5.0';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -3437,6 +3544,7 @@ function toggleMenuTop() {
     <div class="mt-escala"><span>Tamaño del texto</span><div><button onclick="cambiarEscala(-1)">A−</button><span id="mtEscala">${_escalaActual}%</span><button onclick="cambiarEscala(1)">A+</button></div></div>
     ${esAdmin ? `<button class="mt-item" onclick="cerrarMenuTop();recargaCompleta()">⬇️ Recargar datos</button>
     <button class="mt-item" onclick="cerrarMenuTop();diagnosticoSync()">🩺 Diagnóstico</button>` : ''}
+    <button class="mt-item" onclick="cerrarMenuTop();toggleEstilo()">🎨 ${_estiloSobrio() ? 'Cambiar a vista clásica' : 'Cambiar a vista sobria'}</button>
     <button class="mt-item salir" onclick="cerrarMenuTop();pedirSyncAntesDeLogout()">← Salir</button>`;
   m.classList.add('abierto'); f.classList.add('abierto');
 }
