@@ -1309,6 +1309,8 @@ body.cal-pop-on{overflow:hidden;}
 .gs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-bottom:6px;}
 .gs-eq{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #eee;border-radius:10px;padding:8px 10px;cursor:pointer;font-size:13px;font-weight:600;} .gs-eq.on{border-color:#17803D;background:#F6FBF8;}
 .gs-eq input{width:18px;height:18px;accent-color:#17803D;flex:none;}
+.ac-fin-btn{margin-left:auto;border:1px solid #17803D;background:#17803D;color:#fff;font-size:12px;font-weight:800;cursor:pointer;padding:5px 12px;border-radius:20px;} .ac-fin-btn.re{background:#fff;color:#17803D;}
+.ac-gol.ac-fin{background:#17803D;color:#fff;} .ac-finbox{font-size:13px;color:#17803D;background:#E8F5EC;border-radius:8px;padding:8px 12px;font-weight:700;}
 </style>
 </head>
 <body>
@@ -2473,8 +2475,8 @@ function cambiarEscala(delta) {
 }
 document.addEventListener('DOMContentLoaded', () => aplicarEscala(_escalaActual));
 
-const APP_VERSION = '3.3.7';      // versión de este archivo (súbela al modificarlo)
-const GS_VERSION_MIN = '2.5.0';   // versión mínima del script de Apps Script que necesita esta app
+const APP_VERSION = '3.3.8';      // versión de este archivo (súbela al modificarlo)
+const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
   if (gs) { try { localStorage.setItem('clubos_ed_gsver', gs); } catch(e) {} }
@@ -7579,19 +7581,29 @@ function _actaGolEstado(p) {
   if (asig > 0) return { est: 'parcial', ico: '🟡', txt: `Goleadores ${asig}/${tot}`, tot, asig };
   return { est: 'sin', ico: '❌', txt: `Sin goleadores (${tot} gol${tot === 1 ? '' : 'es'})`, tot, asig };
 }
-window._acF = window._acF || { modo: 'todas', q: '', gol: '' };
+window._acF = window._acF || { modo: 'todas', q: '', gol: '', rev: '' };
+// Acta finalizada (revisada): sigue contando para todo, pero sale de la lista de trabajo
+function _puedeFinalizarActa(p) { return sesion.rol === 'admin' || sesion.rol === 'arbitro' || _permisoActa(p) === 'club'; }
+async function actaFinalizar(id) {
+  const p = (DB.partidos || []).find(x => x.id === id); if (!p || !_puedeFinalizarActa(p)) return;
+  if (p.actaRevisada) { p.actaRevisada = ''; toast('↩️ Acta reabierta'); }
+  else { p.actaRevisada = new Date().toLocaleString('sv-SE').slice(0, 16) + ' · ' + (sesion.nombre || sesion.user || ''); toast('✔️ Acta finalizada: sigue contando y sale de la lista'); }
+  await saveCol('partidos'); renderActas();
+}
 function _actaCard(p, resaltar) {
   const isFamilia = sesion.rol === 'familias', local = DB.equipos.find(e => e.id === p.localId), visit = DB.equipos.find(e => e.id === p.visitanteId), G = isFamilia ? null : _actaGolEstado(p);
   const nom = (e, id) => { const t = e ? _escHtml(e.nombre) : '—'; return resaltar && resaltar.has(id) ? `<mark class="ac-mark">${t}</mark>` : t; };
   return `<div class="card ac-card${G ? ' ac-' + G.est : ''}" style="margin-bottom:14px">
-    ${G ? `<div class="ac-golfila"><span class="ac-gol ac-${G.est}" title="${G.txt}">${G.ico} ${G.txt}</span>${sesion.rol !== 'arbitro' && (G.est !== 'na' || G.txt === 'Descartada') ? `<button type="button" class="ac-desc" onclick="actaDescartar('${p.id}')" title="${G.txt === 'Descartada' ? 'Volver a contar esta acta' : 'No contar esta acta para goleadores'}">${G.txt === 'Descartada' ? '↩️ Contar' : '🙈 No contar'}</button>` : ''}</div>` : ''}
+    ${G ? `<div class="ac-golfila"><span class="ac-gol ac-${G.est}" title="${G.txt}">${G.ico} ${G.txt}</span>${p.actaRevisada ? `<span class="ac-gol ac-fin" title="${_escHtml(p.actaRevisada)}">✔️ Finalizada</span>` : ''}
+      ${G.txt === 'Descartada' ? `<button type="button" class="ac-desc" onclick="actaDescartar('${p.id}')">↩️ Contar</button>` : ''}
+      ${_puedeFinalizarActa(p) ? `<button type="button" class="ac-fin-btn${p.actaRevisada ? ' re' : ''}" onclick="actaFinalizar('${p.id}')">${p.actaRevisada ? '↩️ Reabrir' : '✔️ Finalizar'}</button>` : ''}</div>` : ''}
     <div class="acta-header">
       <div class="acta-equipo">${nom(local, p.localId)}</div>
       <div class="acta-score">${p.golesLocal ?? '?'} – ${p.golesVisitante ?? '?'}</div>
       <div class="acta-equipo" style="text-align:right">${nom(visit, p.visitanteId)}</div>
     </div>
     <div style="font-size:12px;color:var(--gris-suave);margin-bottom:10px">📅 ${_limpiarFecha(p.fecha) || '—'} ${_limpiarHora(p.hora) ? '· 🕐 ' + _limpiarHora(p.hora) : ''} · ${p.campo || ''}  · J${p.jornada}</div>
-    ${isFamilia ? '' : (p.acta ? `<div style="font-size:13px;color:var(--gris-texto);line-height:1.6;white-space:pre-line">${p.acta}</div>` : '<div class="info-box">Acta pendiente de redactar.</div>')}
+    ${isFamilia ? '' : (p.acta ? `<div style="font-size:13px;color:var(--gris-texto);line-height:1.6;white-space:pre-line">${p.acta}</div>` : (p.actaRevisada ? `<div class="ac-finbox">✔️ Finalizada el ${_escHtml(p.actaRevisada)}</div>` : '<div class="info-box">Acta pendiente de redactar.</div>'))}
     ${_permisoActa(p) === 'club' ? `<div style="margin-top:12px"><button class="btn btn-rojo btn-sm" onclick="abrirActaPartido('${p.id}')">⚽ Anotar goleadores</button></div>` : ''}
     ${(sesion.rol === 'admin' || sesion.rol === 'arbitro') ? `<div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="abrirActaPartido('${p.id}')">✏️ Redactar / editar acta</button></div>` : ''}
   </div>`;
@@ -7651,13 +7663,16 @@ function _actasBarra(jugados) {
   const b = document.getElementById('actasBarra'); if (!b) return;
   if (sesion.rol === 'familias') { b.innerHTML = ''; return; }
   const F = window._acF, eqs = _actasEqBusqueda(), base = eqs ? jugados.filter(p => eqs.has(p.localId) || eqs.has(p.visitanteId)) : jugados;
-  const n = { ok: 0, parcial: 0, sin: 0, na: 0 }; base.forEach(p => n[_actaGolEstado(p).est]++);
+  const baseRev = F.rev === 'todas' ? base : base.filter(p => F.rev === 'fin' ? !!p.actaRevisada : !p.actaRevisada);
+  const n = { ok: 0, parcial: 0, sin: 0, na: 0 }; baseRev.forEach(p => n[_actaGolEstado(p).est]++);
   const S = _golSeg(), nEq = new Set(jugados.flatMap(p => [p.localId, p.visitanteId])).size;
   const chip = (k, v, l, extra) => `<button type="button" class="ac-chip${F[k] === v ? ' on' : ''}${extra || ''}" onclick="_actasSet('${k}','${v}')">${l}</button>`;
   const inp = document.getElementById('acBuscar'), foco = document.activeElement === inp;
-  if (!inp) b.innerHTML = `<div class="ac-barra"><div class="ac-fila"><input id="acBuscar" placeholder="🔎 Buscar equipo para destacar sus actas…" autocomplete="off" oninput="window._acF.q=this.value;renderActas()"><span id="acModos"></span></div><div class="ac-fila" id="acGoles"></div></div>`;
+  if (!inp) b.innerHTML = `<div class="ac-barra"><div class="ac-fila"><input id="acBuscar" placeholder="🔎 Buscar equipo para destacar sus actas…" autocomplete="off" oninput="window._acF.q=this.value;renderActas()"><span id="acModos"></span></div><div class="ac-fila" id="acEstado"></div><div class="ac-fila" id="acGoles"></div></div>`;
+  const nFin = base.filter(p => p.actaRevisada).length;
+  document.getElementById('acEstado').innerHTML = `<span class="ac-lbl">Actas:</span>` + chip('rev', '', `📝 Por revisar <small>${base.length - nFin}</small>`) + chip('rev', 'fin', `✔️ Finalizadas <small>${nFin}</small>`, ' ac-c-ok') + chip('rev', 'todas', `Todas <small>${base.length}</small>`);
   document.getElementById('acModos').innerHTML = chip('modo', 'todas', '📋 Todas') + chip('modo', 'fav', `⭐ Mis equipos <small>${_mjSeleccion().size}</small>`) + (F.q ? `<button type="button" class="ac-chip" onclick="window._acF.q='';document.getElementById('acBuscar').value='';renderActas()">✕ Limpiar</button>` : '');
-  document.getElementById('acGoles').innerHTML = `<span class="ac-lbl">Goleadores:</span>` + chip('gol', '', `Todas <small>${base.length}</small>`) + chip('gol', 'sin', `❌ Sin goleadores <small>${n.sin}</small>`, ' ac-c-sin') + chip('gol', 'parcial', `🟡 Incompletas <small>${n.parcial}</small>`, ' ac-c-parcial') + chip('gol', 'ok', `✅ Completas <small>${n.ok}</small>`, ' ac-c-ok')
+  document.getElementById('acGoles').innerHTML = `<span class="ac-lbl">Goleadores:</span>` + chip('gol', '', `Todas <small>${baseRev.length}</small>`) + chip('gol', 'sin', `❌ Sin goleadores <small>${n.sin}</small>`, ' ac-c-sin') + chip('gol', 'parcial', `🟡 Incompletas <small>${n.parcial}</small>`, ' ac-c-parcial') + chip('gol', 'ok', `✅ Completas <small>${n.ok}</small>`, ' ac-c-ok')
     + (n.na ? chip('gol', 'na', `⚪ No se cuentan <small>${n.na}</small>`) : '')
     + `<button type="button" class="ac-chip ac-cfg" onclick="golSegAbrir()">⚙️ Equipos que cuento <small>${S.modo === 'todos' ? 'todos' : S.eqs.size + '/' + nEq}</small></button>`;
   if (foco) document.getElementById('acBuscar').focus();
@@ -7668,7 +7683,10 @@ function renderActas() {
   let jugados = DB.partidos.filter(p=>p.estado==='jugado'||p.acta);
   _actasBarra(jugados);
   const eqsAc = isFamilia ? null : _actasEqBusqueda();
+  const finPorComp = {}; jugados.forEach(p => { if (p.actaRevisada) finPorComp[p.competicionId || '__none__'] = (finPorComp[p.competicionId || '__none__'] || 0) + 1; });
+  if (!isFamilia && window._acF.rev !== 'todas') jugados = jugados.filter(p => window._acF.rev === 'fin' ? !!p.actaRevisada : !p.actaRevisada);
   if (!isFamilia && window._acF.gol) jugados = jugados.filter(p => _actaGolEstado(p).est === window._acF.gol);
+  if (!isFamilia && !jugados.length) { el.innerHTML = `<div class="empty-state"><div class="ei">✔️</div><p>${window._acF.rev === 'fin' ? 'Aún no has finalizado ninguna acta.' : 'No queda ninguna acta por revisar con este filtro.'}</p></div>`; return; }
   if (eqsAc) {
     // Vista destacada: solo las actas de los equipos buscados / favoritos, de la más reciente a la más antigua
     const L = jugados.filter(p => eqsAc.has(p.localId) || eqsAc.has(p.visitanteId)).sort((a, b) => String(_limpiarFecha(b.fecha)).localeCompare(String(_limpiarFecha(a.fecha))));
@@ -7710,7 +7728,7 @@ function renderActas() {
     const compId = contId.slice('actasComp_'.length), c = (DB.competiciones || []).find(x => x.id === compId), ps = compGroups[compId] || [];
     const red = ps.filter(p => p.acta).length, gEs = isFamilia ? [] : ps.map(p => _actaGolEstado(p).est), gOk = gEs.filter(x => x === 'ok').length, gPend = gEs.filter(x => x === 'sin' || x === 'parcial').length;
     return { cat: c ? (_compPartes(c).cat || c.nombre) : 'Sin competición', sub: c ? (_compPartes(c).nom || c.nombre) + (c.temporada ? ' · ' + c.temporada : '') : '',
-      color: _calColorComp(compId), nums: isFamilia ? [[ps.length, 'partidos'], [red, 'redactadas'], [ps.length - red, 'pendientes']] : [[ps.length, 'partidos'], [red, 'redactadas'], [gOk, '✅ goleadores'], [gPend, '⚽ por anotar']], ir: 'Ver actas →' };
+      color: _calColorComp(compId), nums: isFamilia ? [[ps.length, 'partidos'], [red, 'redactadas'], [ps.length - red, 'pendientes']] : [[ps.length, window._acF.rev === 'fin' ? 'finalizadas' : (window._acF.rev === 'todas' ? 'actas' : 'por revisar')], [finPorComp[compId] || 0, '✔️ finalizadas'], [gOk, '✅ goleadores'], [gPend, '⚽ por anotar']], ir: 'Ver actas →' };
   });
   { const g = el.querySelector('.cal-tiles'); if (g) [...g.children].sort((a, b) => _calOrdenComp(a.dataset.pop.replace('pop_actasComp_', '')) - _calOrdenComp(b.dataset.pop.replace('pop_actasComp_', ''))).forEach(x => g.appendChild(x)); }
   aplicarEstadoAcordeones();
