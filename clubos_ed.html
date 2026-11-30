@@ -1293,6 +1293,15 @@ body.cal-pop-on{overflow:hidden;}
 .rr-res input{width:56px;text-align:center;font-size:20px;font-weight:900;padding:6px;border:2px solid #ddd;border-radius:10px;}
 .rr-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
 @media (max-width:640px){.rr-res{grid-template-columns:1fr 48px auto 48px 1fr;} .rr-res input{width:48px;} .rr-eq{font-size:13px;}}
+.ac-barra{background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:10px;}
+.ac-fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;} .ac-fila input{flex:1 1 240px;padding:9px 12px;border:1px solid #ddd;border-radius:10px;font:inherit;font-size:14px;}
+.ac-lbl{font-size:12px;font-weight:800;color:var(--gris-suave);text-transform:uppercase;letter-spacing:.5px;margin-right:2px;}
+.ac-chip{border:1px solid #ddd;background:#fff;border-radius:20px;padding:6px 12px;font-weight:800;font-size:13px;cursor:pointer;} .ac-chip small{opacity:.7;margin-left:2px;}
+.ac-chip.on{background:var(--rojo);color:#fff;border-color:var(--rojo);} .ac-c-sin.on{background:#B42318;border-color:#B42318;} .ac-c-parcial.on{background:#B45309;border-color:#B45309;} .ac-c-ok.on{background:#17803D;border-color:#17803D;}
+.ac-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 12px;} @media (max-width:640px){.ac-grid{grid-template-columns:1fr;}}
+.ac-card{position:relative;border-left:5px solid #ddd;} .ac-card.ac-ok{border-left-color:#17803D;} .ac-card.ac-parcial{border-left-color:#D97706;} .ac-card.ac-sin{border-left-color:#B42318;}
+.ac-gol{display:inline-block;font-size:11px;font-weight:800;border-radius:20px;padding:3px 10px;margin-bottom:8px;} .ac-gol.ac-ok{background:#E8F5EC;color:#17803D;} .ac-gol.ac-parcial{background:#FEF3C7;color:#92400E;} .ac-gol.ac-sin{background:#FDE2E1;color:#B42318;}
+.ac-mark{background:transparent;color:#FFD54F;font-weight:900;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px;}
 </style>
 </head>
 <body>
@@ -1493,6 +1502,7 @@ body.cal-pop-on{overflow:hidden;}
       <div class="section-header">
         <h2>📋 Actas de partidos</h2><div class="section-line"></div>
       </div>
+      <div id="actasBarra"></div>
       <div id="actasContent"></div>
     </div>
 
@@ -2456,7 +2466,7 @@ function cambiarEscala(delta) {
 }
 document.addEventListener('DOMContentLoaded', () => aplicarEscala(_escalaActual));
 
-const APP_VERSION = '3.3.5';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.3.6';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.0';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -7538,10 +7548,70 @@ async function eliminarGol(id) {
 // ══════════════════════════════════════════════════════
 //  ACTAS
 // ══════════════════════════════════════════════════════
+// ── Estado de goleadores de un acta: ✅ completos · 🟡 incompletos · ❌ sin goleadores ──
+function _actaGolEstado(p) {
+  let ga = []; try { ga = JSON.parse(p.golesAsignados || '[]'); } catch (e) {} if (!Array.isArray(ga)) ga = [];
+  const club = _permisoActa(p) === 'club', lados = [[p.localId, p.golesLocal], [p.visitanteId, p.golesVisitante]].filter(([id]) => !club || _equiposClub().has(id));
+  let tot = 0, asig = 0;
+  lados.forEach(([id, g]) => { const n = Number(g) || 0; tot += n; asig += Math.min(n, ga.filter(x => x && x.equipoId === id).reduce((s, x) => s + (Number(x.goles) || 0), 0)); });
+  if (!tot) return { est: 'ok', ico: '✅', txt: 'Sin goles que asignar', tot, asig };
+  if (asig >= tot) return { est: 'ok', ico: '✅', txt: 'Goleadores completos', tot, asig };
+  if (asig > 0) return { est: 'parcial', ico: '🟡', txt: `Goleadores ${asig}/${tot}`, tot, asig };
+  return { est: 'sin', ico: '❌', txt: `Sin goleadores (${tot} gol${tot === 1 ? '' : 'es'})`, tot, asig };
+}
+window._acF = window._acF || { modo: 'todas', q: '', gol: '' };
+function _actaCard(p, resaltar) {
+  const isFamilia = sesion.rol === 'familias', local = DB.equipos.find(e => e.id === p.localId), visit = DB.equipos.find(e => e.id === p.visitanteId), G = isFamilia ? null : _actaGolEstado(p);
+  const nom = (e, id) => { const t = e ? _escHtml(e.nombre) : '—'; return resaltar && resaltar.has(id) ? `<mark class="ac-mark">${t}</mark>` : t; };
+  return `<div class="card ac-card${G ? ' ac-' + G.est : ''}" style="margin-bottom:14px">
+    ${G ? `<div class="ac-gol ac-${G.est}" title="${G.txt}">${G.ico} ${G.txt}</div>` : ''}
+    <div class="acta-header">
+      <div class="acta-equipo">${nom(local, p.localId)}</div>
+      <div class="acta-score">${p.golesLocal ?? '?'} – ${p.golesVisitante ?? '?'}</div>
+      <div class="acta-equipo" style="text-align:right">${nom(visit, p.visitanteId)}</div>
+    </div>
+    <div style="font-size:12px;color:var(--gris-suave);margin-bottom:10px">📅 ${_limpiarFecha(p.fecha) || '—'} ${_limpiarHora(p.hora) ? '· 🕐 ' + _limpiarHora(p.hora) : ''} · ${p.campo || ''}  · J${p.jornada}</div>
+    ${isFamilia ? '' : (p.acta ? `<div style="font-size:13px;color:var(--gris-texto);line-height:1.6;white-space:pre-line">${p.acta}</div>` : '<div class="info-box">Acta pendiente de redactar.</div>')}
+    ${_permisoActa(p) === 'club' ? `<div style="margin-top:12px"><button class="btn btn-rojo btn-sm" onclick="abrirActaPartido('${p.id}')">⚽ Anotar goleadores</button></div>` : ''}
+    ${(sesion.rol === 'admin' || sesion.rol === 'arbitro') ? `<div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="abrirActaPartido('${p.id}')">✏️ Redactar / editar acta</button></div>` : ''}
+  </div>`;
+}
+function _actasEqBusqueda() {
+  const F = window._acF, q = _calNorm(F.q || '').trim();
+  if (q) return new Set((DB.equipos || []).filter(e => _calNorm(e.nombre || '').includes(q)).map(e => e.id));
+  if (F.modo === 'fav') return new Set(_mjSeleccion());
+  return null;
+}
+function _actasSet(k, v) { window._acF[k] = v; renderActas(); }
+function _actasBarra(jugados) {
+  const b = document.getElementById('actasBarra'); if (!b) return;
+  if (sesion.rol === 'familias') { b.innerHTML = ''; return; }
+  const F = window._acF, eqs = _actasEqBusqueda(), base = eqs ? jugados.filter(p => eqs.has(p.localId) || eqs.has(p.visitanteId)) : jugados;
+  const n = { ok: 0, parcial: 0, sin: 0 }; base.forEach(p => n[_actaGolEstado(p).est]++);
+  const chip = (k, v, l, extra) => `<button type="button" class="ac-chip${F[k] === v ? ' on' : ''}${extra || ''}" onclick="_actasSet('${k}','${v}')">${l}</button>`;
+  const inp = document.getElementById('acBuscar'), foco = document.activeElement === inp;
+  if (!inp) b.innerHTML = `<div class="ac-barra"><div class="ac-fila"><input id="acBuscar" placeholder="🔎 Buscar equipo para destacar sus actas…" autocomplete="off" oninput="window._acF.q=this.value;renderActas()"><span id="acModos"></span></div><div class="ac-fila" id="acGoles"></div></div>`;
+  document.getElementById('acModos').innerHTML = chip('modo', 'todas', '📋 Todas') + chip('modo', 'fav', `⭐ Mis equipos <small>${_mjSeleccion().size}</small>`) + (F.q ? `<button type="button" class="ac-chip" onclick="window._acF.q='';document.getElementById('acBuscar').value='';renderActas()">✕ Limpiar</button>` : '');
+  document.getElementById('acGoles').innerHTML = `<span class="ac-lbl">Goleadores:</span>` + chip('gol', '', `Todas <small>${base.length}</small>`) + chip('gol', 'sin', `❌ Sin goleadores <small>${n.sin}</small>`, ' ac-c-sin') + chip('gol', 'parcial', `🟡 Incompletas <small>${n.parcial}</small>`, ' ac-c-parcial') + chip('gol', 'ok', `✅ Completas <small>${n.ok}</small>`, ' ac-c-ok');
+  if (foco) document.getElementById('acBuscar').focus();
+}
 function renderActas() {
   const el = document.getElementById('actasContent');
   const isFamilia = sesion.rol === 'familias';
-  const jugados = DB.partidos.filter(p=>p.estado==='jugado'||p.acta);
+  let jugados = DB.partidos.filter(p=>p.estado==='jugado'||p.acta);
+  _actasBarra(jugados);
+  const eqsAc = isFamilia ? null : _actasEqBusqueda();
+  if (!isFamilia && window._acF.gol) jugados = jugados.filter(p => _actaGolEstado(p).est === window._acF.gol);
+  if (eqsAc) {
+    // Vista destacada: solo las actas de los equipos buscados / favoritos, de la más reciente a la más antigua
+    const L = jugados.filter(p => eqsAc.has(p.localId) || eqsAc.has(p.visitanteId)).sort((a, b) => String(_limpiarFecha(b.fecha)).localeCompare(String(_limpiarFecha(a.fecha))));
+    if (!L.length) { el.innerHTML = `<div class="empty-state"><div class="ei">🔎</div><p>${eqsAc.size ? 'No hay actas que coincidan.' : 'No tienes equipos marcados en ⭐ Mi jornada.'}</p></div>`; return; }
+    const grupos = {}; L.forEach(p => (grupos[p.competicionId || '__none__'] = grupos[p.competicionId || '__none__'] || []).push(p));
+    el.innerHTML = `<div class="eqf-res"><b>${L.length}</b> acta${L.length === 1 ? '' : 's'} destacada${L.length === 1 ? '' : 's'}</div>` + Object.entries(grupos).sort((a, b) => _calOrdenComp(a[0]) - _calOrdenComp(b[0])).map(([cid, ps]) => {
+      const c = (DB.competiciones || []).find(x => x.id === cid);
+      return `<div class="eqg"><div class="eqg-cab" style="--c:${_calColorComp(cid)}"><span>${_escHtml(c ? (_compPartes(c).cat || c.nombre) : 'Sin competición')}</span><small>${ps.length} acta${ps.length === 1 ? '' : 's'}</small></div><div class="ac-grid">${ps.map(p => _actaCard(p, eqsAc)).join('')}</div></div>`; }).join('');
+    return;
+  }
   if (!jugados.length) {
     el.innerHTML = '<div class="empty-state"><div class="ei">📋</div><p>No hay actas disponibles aún.</p></div>'; return;
   }
@@ -7565,29 +7635,15 @@ function renderActas() {
         <button class="btn btn-outline btn-xs" onclick="event.stopPropagation();exportarActasPDF('${compId}')">📄 Exportar</button>
       </div>
       <div id="${contId}" style="display:none;padding-top:12px;">
-        ${partidosComp.map(p => {
-          const local = DB.equipos.find(e=>e.id===p.localId);
-          const visit = DB.equipos.find(e=>e.id===p.visitanteId);
-          return `<div class="card" style="margin-bottom:14px">
-            <div class="acta-header">
-              <div class="acta-equipo">${local?local.nombre:'—'}</div>
-              <div class="acta-score">${p.golesLocal??'?'} – ${p.golesVisitante??'?'}</div>
-              <div class="acta-equipo" style="text-align:right">${visit?visit.nombre:'—'}</div>
-            </div>
-            <div style="font-size:12px;color:var(--gris-suave);margin-bottom:10px">📅 ${_limpiarFecha(p.fecha)||'—'} ${_limpiarHora(p.hora)?'· 🕐 '+_limpiarHora(p.hora):''} · ${p.campo||''}  · J${p.jornada}</div>
-            ${isFamilia ? '' : (p.acta ? `<div style="font-size:13px;color:var(--gris-texto);line-height:1.6;white-space:pre-line">${p.acta}</div>` : '<div class="info-box">Acta pendiente de redactar.</div>')}
-            ${_permisoActa(p) === 'club' ? `<div style="margin-top:12px"><button class="btn btn-rojo btn-sm" onclick="abrirActaPartido('${p.id}')">⚽ Anotar goleadores</button></div>` : ''}
-            ${(sesion.rol==='admin'||sesion.rol==='arbitro') ? `<div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="abrirActaPartido('${p.id}')">✏️ Redactar / editar acta</button></div>` : ''}
-          </div>`;
-        }).join('')}
+        ${partidosComp.map(p => _actaCard(p, null)).join('')}
       </div>
     </div>`;
   }).join('');
   _acordeonATiles(el, 'actas', (contId) => {
     const compId = contId.slice('actasComp_'.length), c = (DB.competiciones || []).find(x => x.id === compId), ps = compGroups[compId] || [];
-    const red = ps.filter(p => p.acta).length;
+    const red = ps.filter(p => p.acta).length, gOk = isFamilia ? 0 : ps.filter(p => _actaGolEstado(p).est === 'ok').length;
     return { cat: c ? (_compPartes(c).cat || c.nombre) : 'Sin competición', sub: c ? (_compPartes(c).nom || c.nombre) + (c.temporada ? ' · ' + c.temporada : '') : '',
-      color: _calColorComp(compId), nums: [[ps.length, 'partidos'], [red, 'redactadas'], [ps.length - red, 'pendientes']], ir: 'Ver actas →' };
+      color: _calColorComp(compId), nums: isFamilia ? [[ps.length, 'partidos'], [red, 'redactadas'], [ps.length - red, 'pendientes']] : [[ps.length, 'partidos'], [red, 'redactadas'], [gOk, '✅ goleadores'], [ps.length - gOk, '⚽ por anotar']], ir: 'Ver actas →' };
   });
   { const g = el.querySelector('.cal-tiles'); if (g) [...g.children].sort((a, b) => _calOrdenComp(a.dataset.pop.replace('pop_actasComp_', '')) - _calOrdenComp(b.dataset.pop.replace('pop_actasComp_', ''))).forEach(x => g.appendChild(x)); }
   aplicarEstadoAcordeones();
