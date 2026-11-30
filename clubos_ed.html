@@ -1311,6 +1311,10 @@ body.cal-pop-on{overflow:hidden;}
 .gs-eq input{width:18px;height:18px;accent-color:#17803D;flex:none;}
 .ac-fin-btn{margin-left:auto;border:1px solid #17803D;background:#17803D;color:#fff;font-size:12px;font-weight:800;cursor:pointer;padding:5px 12px;border-radius:20px;} .ac-fin-btn.re{background:#fff;color:#17803D;}
 .ac-gol.ac-fin{background:#17803D;color:#fff;} .ac-finbox{font-size:13px;color:#17803D;background:#E8F5EC;border-radius:8px;padding:8px 12px;font-weight:700;}
+.partido-card > .lv-badge{grid-column:1/-1;justify-self:start;margin-bottom:0!important;}
+@media (min-width:769px){.partido-card{grid-template-columns:minmax(0,1fr) minmax(130px,200px) minmax(0,1fr);}}
+.partido-card .equipo-col{min-width:0;gap:8px;} .partido-card .equipo-nombre{min-width:0;overflow-wrap:break-word;} .partido-card .partido-centro{min-width:0;} .partido-actions{flex-wrap:wrap;}
+.ac-glsbox{margin:-4px 0 10px;display:flex;flex-direction:column;gap:3px;} .ac-gls{font-size:12px;color:#444;line-height:1.45;} .ac-gls b{color:var(--rojo);font-weight:800;} .ac-gls i{color:var(--gris-suave);font-style:normal;}
 </style>
 </head>
 <body>
@@ -2475,7 +2479,7 @@ function cambiarEscala(delta) {
 }
 document.addEventListener('DOMContentLoaded', () => aplicarEscala(_escalaActual));
 
-const APP_VERSION = '3.3.8';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.4.0';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -7603,6 +7607,7 @@ function _actaCard(p, resaltar) {
       <div class="acta-equipo" style="text-align:right">${nom(visit, p.visitanteId)}</div>
     </div>
     <div style="font-size:12px;color:var(--gris-suave);margin-bottom:10px">📅 ${_limpiarFecha(p.fecha) || '—'} ${_limpiarHora(p.hora) ? '· 🕐 ' + _limpiarHora(p.hora) : ''} · ${p.campo || ''}  · J${p.jornada}</div>
+    ${_actaGoleadoresMios(p, resaltar)}
     ${isFamilia ? '' : (p.acta ? `<div style="font-size:13px;color:var(--gris-texto);line-height:1.6;white-space:pre-line">${p.acta}</div>` : (p.actaRevisada ? `<div class="ac-finbox">✔️ Finalizada el ${_escHtml(p.actaRevisada)}</div>` : '<div class="info-box">Acta pendiente de redactar.</div>'))}
     ${_permisoActa(p) === 'club' ? `<div style="margin-top:12px"><button class="btn btn-rojo btn-sm" onclick="abrirActaPartido('${p.id}')">⚽ Anotar goleadores</button></div>` : ''}
     ${(sesion.rol === 'admin' || sesion.rol === 'arbitro') ? `<div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="abrirActaPartido('${p.id}')">✏️ Redactar / editar acta</button></div>` : ''}
@@ -7651,6 +7656,20 @@ function golSegPintar() {
     ${S.desc.size ? `<div class="ia-nota">⚪ Además tienes ${S.desc.size} acta${S.desc.size === 1 ? '' : 's'} descartada${S.desc.size === 1 ? '' : 's'} a mano. <a href="#" onclick="event.preventDefault();_golSeg().desc.clear();_golSegGuardar();golSegPintar();renderActas()">Volver a contarlas</a></div>` : ''}
     <div class="ia-nota">Esta elección se guarda en este dispositivo y solo afecta a los avisos de goleadores, no borra nada.</div>`;
   if (foco) { const i = document.getElementById('golSegQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+// Goleadores (en pequeño) de "mis equipos": los buscados/destacados, los favoritos de Mi jornada o los del propio club
+function _actaGoleadoresMios(p, resaltar) {
+  let ga = []; try { ga = JSON.parse(p.golesAsignados || '[]'); } catch (e) {} if (!Array.isArray(ga) || !ga.length) return '';
+  const fav = (() => { try { return _mjSeleccion(); } catch (e) { return new Set(); } })();
+  const mio = id => (resaltar && resaltar.has(id)) || fav.has(id) || (sesion.rol === 'club' && !sesion.esFamilia && _equiposClub().has(id));
+  const filas = [p.localId, p.visitanteId].filter(id => mio(id)).map(id => {
+    const gs = {}; ga.filter(g => g && g.equipoId === id && g.jugador).forEach(g => gs[g.jugador] = (gs[g.jugador] || 0) + (Number(g.goles) || 0));
+    const L = Object.entries(gs).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+    if (!L.length) return '';
+    const eq = (DB.equipos || []).find(e => e.id === id);
+    return `<div class="ac-gls"><b>⚽ ${_escHtml(eq ? eq.nombre : '')}:</b> ${L.map(([n, g]) => `${_escHtml(n)}${g > 1 ? ' <i>(' + g + ')</i>' : ''}`).join(' · ')}</div>`;
+  }).join('');
+  return filas ? `<div class="ac-glsbox">${filas}</div>` : '';
 }
 function _actasEqBusqueda() {
   const F = window._acF, q = _calNorm(F.q || '').trim();
