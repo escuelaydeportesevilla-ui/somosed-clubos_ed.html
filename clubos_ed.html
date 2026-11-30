@@ -1302,6 +1302,13 @@ body.cal-pop-on{overflow:hidden;}
 .ac-card{position:relative;border-left:5px solid #ddd;} .ac-card.ac-ok{border-left-color:#17803D;} .ac-card.ac-parcial{border-left-color:#D97706;} .ac-card.ac-sin{border-left-color:#B42318;}
 .ac-gol{display:inline-block;font-size:11px;font-weight:800;border-radius:20px;padding:3px 10px;margin-bottom:8px;} .ac-gol.ac-ok{background:#E8F5EC;color:#17803D;} .ac-gol.ac-parcial{background:#FEF3C7;color:#92400E;} .ac-gol.ac-sin{background:#FDE2E1;color:#B42318;}
 .ac-mark{background:transparent;color:#FFD54F;font-weight:900;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px;}
+.ac-golfila{display:flex;align-items:center;gap:8px;margin-bottom:8px;} .ac-golfila .ac-gol{margin-bottom:0;}
+.ac-desc{margin-left:auto;border:0;background:transparent;color:var(--gris-suave);font-size:12px;font-weight:700;cursor:pointer;padding:4px 6px;border-radius:8px;} .ac-desc:hover{background:#f3eef0;}
+.ac-gol.ac-na{background:#F1F1F1;color:#6B7280;} .ac-card.ac-na{border-left-color:#D1D5DB;opacity:.75;}
+.ac-cfg{margin-left:auto;background:#F6FBF8;border-color:#BFE6CC;color:#17803D;}
+.gs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-bottom:6px;}
+.gs-eq{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #eee;border-radius:10px;padding:8px 10px;cursor:pointer;font-size:13px;font-weight:600;} .gs-eq.on{border-color:#17803D;background:#F6FBF8;}
+.gs-eq input{width:18px;height:18px;accent-color:#17803D;flex:none;}
 </style>
 </head>
 <body>
@@ -2466,7 +2473,7 @@ function cambiarEscala(delta) {
 }
 document.addEventListener('DOMContentLoaded', () => aplicarEscala(_escalaActual));
 
-const APP_VERSION = '3.3.6';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.3.7';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.0';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -7549,9 +7556,22 @@ async function eliminarGol(id) {
 //  ACTAS
 // ══════════════════════════════════════════════════════
 // ── Estado de goleadores de un acta: ✅ completos · 🟡 incompletos · ❌ sin goleadores ──
+// Qué equipos se siguen para goleadores y qué actas se descartan (por usuario, en este dispositivo)
+function _golSegKey() { return 'clubos_ed_golseg_' + (sesion?.user || ''); }
+function _golSeg() {
+  if (window._golSegC && window._golSegC.k === _golSegKey()) return window._golSegC;
+  let s = null; try { s = JSON.parse(localStorage.getItem(_golSegKey()) || 'null'); } catch (e) {}
+  s = s && typeof s === 'object' ? s : {}; window._golSegC = { k: _golSegKey(), modo: s.modo === 'lista' ? 'lista' : 'todos', eqs: new Set(s.eqs || []), desc: new Set(s.desc || []) };
+  return window._golSegC;
+}
+function _golSegGuardar() { const S = _golSeg(); try { localStorage.setItem(_golSegKey(), JSON.stringify({ modo: S.modo, eqs: [...S.eqs], desc: [...S.desc] })); } catch (e) {} }
+function _golCuenta(eqId) { const S = _golSeg(); return S.modo === 'todos' || S.eqs.has(eqId); }
+function actaDescartar(id) { const S = _golSeg(); S.desc.has(id) ? S.desc.delete(id) : S.desc.add(id); _golSegGuardar(); renderActas(); toast(S.desc.has(id) ? '⚪ Acta descartada: no cuenta para goleadores' : '↩️ El acta vuelve a contar'); }
 function _actaGolEstado(p) {
   let ga = []; try { ga = JSON.parse(p.golesAsignados || '[]'); } catch (e) {} if (!Array.isArray(ga)) ga = [];
-  const club = _permisoActa(p) === 'club', lados = [[p.localId, p.golesLocal], [p.visitanteId, p.golesVisitante]].filter(([id]) => !club || _equiposClub().has(id));
+  if (_golSeg().desc.has(p.id)) return { est: 'na', ico: '⚪', txt: 'Descartada', tot: 0, asig: 0 };
+  const club = _permisoActa(p) === 'club', lados = [[p.localId, p.golesLocal], [p.visitanteId, p.golesVisitante]].filter(([id]) => (!club || _equiposClub().has(id)) && _golCuenta(id));
+  if (!lados.length) return { est: 'na', ico: '⚪', txt: 'Sin seguimiento', tot: 0, asig: 0 };
   let tot = 0, asig = 0;
   lados.forEach(([id, g]) => { const n = Number(g) || 0; tot += n; asig += Math.min(n, ga.filter(x => x && x.equipoId === id).reduce((s, x) => s + (Number(x.goles) || 0), 0)); });
   if (!tot) return { est: 'ok', ico: '✅', txt: 'Sin goles que asignar', tot, asig };
@@ -7564,7 +7584,7 @@ function _actaCard(p, resaltar) {
   const isFamilia = sesion.rol === 'familias', local = DB.equipos.find(e => e.id === p.localId), visit = DB.equipos.find(e => e.id === p.visitanteId), G = isFamilia ? null : _actaGolEstado(p);
   const nom = (e, id) => { const t = e ? _escHtml(e.nombre) : '—'; return resaltar && resaltar.has(id) ? `<mark class="ac-mark">${t}</mark>` : t; };
   return `<div class="card ac-card${G ? ' ac-' + G.est : ''}" style="margin-bottom:14px">
-    ${G ? `<div class="ac-gol ac-${G.est}" title="${G.txt}">${G.ico} ${G.txt}</div>` : ''}
+    ${G ? `<div class="ac-golfila"><span class="ac-gol ac-${G.est}" title="${G.txt}">${G.ico} ${G.txt}</span>${sesion.rol !== 'arbitro' && (G.est !== 'na' || G.txt === 'Descartada') ? `<button type="button" class="ac-desc" onclick="actaDescartar('${p.id}')" title="${G.txt === 'Descartada' ? 'Volver a contar esta acta' : 'No contar esta acta para goleadores'}">${G.txt === 'Descartada' ? '↩️ Contar' : '🙈 No contar'}</button>` : ''}</div>` : ''}
     <div class="acta-header">
       <div class="acta-equipo">${nom(local, p.localId)}</div>
       <div class="acta-score">${p.golesLocal ?? '?'} – ${p.golesVisitante ?? '?'}</div>
@@ -7575,6 +7595,50 @@ function _actaCard(p, resaltar) {
     ${_permisoActa(p) === 'club' ? `<div style="margin-top:12px"><button class="btn btn-rojo btn-sm" onclick="abrirActaPartido('${p.id}')">⚽ Anotar goleadores</button></div>` : ''}
     ${(sesion.rol === 'admin' || sesion.rol === 'arbitro') ? `<div style="margin-top:12px"><button class="btn btn-outline btn-sm" onclick="abrirActaPartido('${p.id}')">✏️ Redactar / editar acta</button></div>` : ''}
   </div>`;
+}
+// ── Elegir qué equipos cuentan para el control de goleadores ──
+function golSegAbrir() {
+  document.getElementById('golSegPop')?.remove();
+  const pop = document.createElement('div'); pop.className = 'cal-pop-fondo'; pop.id = 'golSegPop'; pop.style.display = 'none';
+  pop.innerHTML = `<div class="cal-pop-caja" role="dialog" aria-modal="true" style="max-width:760px;"><div class="cal-pop-cab" style="--c:#17803D;">
+      <div style="min-width:0;"><div class="cal-pop-cat">⚙️ Equipos que cuento</div><div class="cal-pop-nom">Solo estos equipos cuentan para "sin / incompletas / completas"</div></div>
+      <button class="cal-pop-x" onclick="_popCerrar();renderActas()" aria-label="Cerrar">✕</button></div><div class="cal-pop-cuerpo" id="golSegCuerpo"></div></div>`;
+  document.body.appendChild(pop); window._golSegQ = ''; golSegPintar(); _popAbrir('golSegPop');
+}
+function _golSegModo(m) {
+  const S = _golSeg(), ids = _golSegEquipos().map(e => e.id);
+  if (m === 'todos') { S.modo = 'todos'; S.eqs = new Set(ids); }
+  else if (m === 'ninguno') { S.modo = 'lista'; S.eqs = new Set(); }
+  else if (m === 'fav') { S.modo = 'lista'; S.eqs = new Set([..._mjSeleccion()].filter(id => ids.includes(id))); }
+  else if (m === 'club') { S.modo = 'lista'; S.eqs = new Set(ids.filter(id => { const e = (DB.equipos || []).find(x => x.id === id); return e && _eqClubs(e).some(c => c && c !== 'cbedadmin'); })); }
+  _golSegGuardar(); golSegPintar(); renderActas();
+}
+function _golSegToggle(id) {
+  const S = _golSeg(); if (S.modo === 'todos') { S.modo = 'lista'; S.eqs = new Set(_golSegEquipos().map(e => e.id)); }
+  S.eqs.has(id) ? S.eqs.delete(id) : S.eqs.add(id); _golSegGuardar(); golSegPintar(); renderActas();
+}
+function _golSegEquipos() {
+  const ids = new Set(); (DB.partidos || []).filter(p => p.estado === 'jugado' || p.acta).forEach(p => { ids.add(p.localId); ids.add(p.visitanteId); });
+  let l = (DB.equipos || []).filter(e => ids.has(e.id)); if (sesion.rol === 'club') l = l.filter(e => _eqEsDeClub(e));
+  return l;
+}
+function golSegPintar() {
+  const cu = document.getElementById('golSegCuerpo'); if (!cu) return;
+  const S = _golSeg(), q = _calNorm(window._golSegQ || '').trim(), all = _golSegEquipos(), on = id => S.modo === 'todos' || S.eqs.has(id);
+  const L = all.filter(e => !q || _calNorm(e.nombre || '').includes(q)), grupos = {};
+  L.forEach(e => (grupos[e.competicionId || '__none__'] = grupos[e.competicionId || '__none__'] || []).push(e));
+  const foco = document.activeElement && document.activeElement.id === 'golSegQ';
+  cu.innerHTML = `<div class="ac-barra" style="margin-bottom:10px;">
+      <div class="ac-fila"><b>${S.modo === 'todos' ? 'Se cuentan todos' : all.filter(e => on(e.id)).length + ' de ' + all.length + ' equipos'}</b></div>
+      <div class="ac-fila"><button class="ac-chip${S.modo === 'todos' ? ' on' : ''}" onclick="_golSegModo('todos')">✅ Todos</button><button class="ac-chip" onclick="_golSegModo('fav')">⭐ Solo mis equipos</button>
+        ${sesion.rol === 'admin' ? `<button class="ac-chip" onclick="_golSegModo('club')">🏛️ Solo equipos con club</button>` : ''}<button class="ac-chip" onclick="_golSegModo('ninguno')">⬜ Ninguno</button></div>
+      <div class="ac-fila"><input id="golSegQ" value="${_escHtml(window._golSegQ || '')}" placeholder="🔎 Buscar equipo…" oninput="window._golSegQ=this.value;golSegPintar()"></div></div>
+    ${Object.entries(grupos).sort((a, b) => _calOrdenComp(a[0]) - _calOrdenComp(b[0])).map(([cid, es]) => { const c = (DB.competiciones || []).find(x => x.id === cid);
+      return `<div class="eqg"><div class="eqg-cab" style="--c:${_calColorComp(cid)}"><span>${_escHtml(c ? (_compPartes(c).cat || c.nombre) : 'Sin competición')}</span><small>${es.filter(e => on(e.id)).length}/${es.length}</small></div>
+        <div class="gs-grid">${es.sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es')).map(e => `<label class="gs-eq${on(e.id) ? ' on' : ''}"><input type="checkbox" ${on(e.id) ? 'checked' : ''} onchange="_golSegToggle('${e.id}')"><span>${_escHtml(e.nombre)}</span></label>`).join('')}</div></div>`; }).join('') || '<div class="empty-state"><p>Ningún equipo.</p></div>'}
+    ${S.desc.size ? `<div class="ia-nota">⚪ Además tienes ${S.desc.size} acta${S.desc.size === 1 ? '' : 's'} descartada${S.desc.size === 1 ? '' : 's'} a mano. <a href="#" onclick="event.preventDefault();_golSeg().desc.clear();_golSegGuardar();golSegPintar();renderActas()">Volver a contarlas</a></div>` : ''}
+    <div class="ia-nota">Esta elección se guarda en este dispositivo y solo afecta a los avisos de goleadores, no borra nada.</div>`;
+  if (foco) { const i = document.getElementById('golSegQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 function _actasEqBusqueda() {
   const F = window._acF, q = _calNorm(F.q || '').trim();
@@ -7587,12 +7651,15 @@ function _actasBarra(jugados) {
   const b = document.getElementById('actasBarra'); if (!b) return;
   if (sesion.rol === 'familias') { b.innerHTML = ''; return; }
   const F = window._acF, eqs = _actasEqBusqueda(), base = eqs ? jugados.filter(p => eqs.has(p.localId) || eqs.has(p.visitanteId)) : jugados;
-  const n = { ok: 0, parcial: 0, sin: 0 }; base.forEach(p => n[_actaGolEstado(p).est]++);
+  const n = { ok: 0, parcial: 0, sin: 0, na: 0 }; base.forEach(p => n[_actaGolEstado(p).est]++);
+  const S = _golSeg(), nEq = new Set(jugados.flatMap(p => [p.localId, p.visitanteId])).size;
   const chip = (k, v, l, extra) => `<button type="button" class="ac-chip${F[k] === v ? ' on' : ''}${extra || ''}" onclick="_actasSet('${k}','${v}')">${l}</button>`;
   const inp = document.getElementById('acBuscar'), foco = document.activeElement === inp;
   if (!inp) b.innerHTML = `<div class="ac-barra"><div class="ac-fila"><input id="acBuscar" placeholder="🔎 Buscar equipo para destacar sus actas…" autocomplete="off" oninput="window._acF.q=this.value;renderActas()"><span id="acModos"></span></div><div class="ac-fila" id="acGoles"></div></div>`;
   document.getElementById('acModos').innerHTML = chip('modo', 'todas', '📋 Todas') + chip('modo', 'fav', `⭐ Mis equipos <small>${_mjSeleccion().size}</small>`) + (F.q ? `<button type="button" class="ac-chip" onclick="window._acF.q='';document.getElementById('acBuscar').value='';renderActas()">✕ Limpiar</button>` : '');
-  document.getElementById('acGoles').innerHTML = `<span class="ac-lbl">Goleadores:</span>` + chip('gol', '', `Todas <small>${base.length}</small>`) + chip('gol', 'sin', `❌ Sin goleadores <small>${n.sin}</small>`, ' ac-c-sin') + chip('gol', 'parcial', `🟡 Incompletas <small>${n.parcial}</small>`, ' ac-c-parcial') + chip('gol', 'ok', `✅ Completas <small>${n.ok}</small>`, ' ac-c-ok');
+  document.getElementById('acGoles').innerHTML = `<span class="ac-lbl">Goleadores:</span>` + chip('gol', '', `Todas <small>${base.length}</small>`) + chip('gol', 'sin', `❌ Sin goleadores <small>${n.sin}</small>`, ' ac-c-sin') + chip('gol', 'parcial', `🟡 Incompletas <small>${n.parcial}</small>`, ' ac-c-parcial') + chip('gol', 'ok', `✅ Completas <small>${n.ok}</small>`, ' ac-c-ok')
+    + (n.na ? chip('gol', 'na', `⚪ No se cuentan <small>${n.na}</small>`) : '')
+    + `<button type="button" class="ac-chip ac-cfg" onclick="golSegAbrir()">⚙️ Equipos que cuento <small>${S.modo === 'todos' ? 'todos' : S.eqs.size + '/' + nEq}</small></button>`;
   if (foco) document.getElementById('acBuscar').focus();
 }
 function renderActas() {
@@ -7641,9 +7708,9 @@ function renderActas() {
   }).join('');
   _acordeonATiles(el, 'actas', (contId) => {
     const compId = contId.slice('actasComp_'.length), c = (DB.competiciones || []).find(x => x.id === compId), ps = compGroups[compId] || [];
-    const red = ps.filter(p => p.acta).length, gOk = isFamilia ? 0 : ps.filter(p => _actaGolEstado(p).est === 'ok').length;
+    const red = ps.filter(p => p.acta).length, gEs = isFamilia ? [] : ps.map(p => _actaGolEstado(p).est), gOk = gEs.filter(x => x === 'ok').length, gPend = gEs.filter(x => x === 'sin' || x === 'parcial').length;
     return { cat: c ? (_compPartes(c).cat || c.nombre) : 'Sin competición', sub: c ? (_compPartes(c).nom || c.nombre) + (c.temporada ? ' · ' + c.temporada : '') : '',
-      color: _calColorComp(compId), nums: isFamilia ? [[ps.length, 'partidos'], [red, 'redactadas'], [ps.length - red, 'pendientes']] : [[ps.length, 'partidos'], [red, 'redactadas'], [gOk, '✅ goleadores'], [ps.length - gOk, '⚽ por anotar']], ir: 'Ver actas →' };
+      color: _calColorComp(compId), nums: isFamilia ? [[ps.length, 'partidos'], [red, 'redactadas'], [ps.length - red, 'pendientes']] : [[ps.length, 'partidos'], [red, 'redactadas'], [gOk, '✅ goleadores'], [gPend, '⚽ por anotar']], ir: 'Ver actas →' };
   });
   { const g = el.querySelector('.cal-tiles'); if (g) [...g.children].sort((a, b) => _calOrdenComp(a.dataset.pop.replace('pop_actasComp_', '')) - _calOrdenComp(b.dataset.pop.replace('pop_actasComp_', ''))).forEach(x => g.appendChild(x)); }
   aplicarEstadoAcordeones();
