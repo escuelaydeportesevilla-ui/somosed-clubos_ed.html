@@ -1379,6 +1379,20 @@ body.sobrio .eqc:hover{transform:none;}
 body.sobrio .fa-card,body.sobrio .rr-card{border-left-width:4px;}
 body.sobrio .ia-paso>b{background:var(--sb-tx);}
 @media (max-width:768px){#btnEstilo{display:none!important;}}
+.nd-box{padding:10px!important;display:flex;flex-direction:column;gap:8px;}
+.nd-box label.nd-op{display:flex!important;align-items:center;gap:10px;margin:0!important;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:14px!important;font-weight:400!important;letter-spacing:normal!important;text-transform:none!important;opacity:1!important;color:#222;text-align:left;width:auto;}
+.nd-box label.nd-op:hover{background:#F7F5F6;}
+.nd-box input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px;flex:none;margin:0!important;padding:0!important;accent-color:var(--rojo);}
+.nd-box .nd-op span{display:flex;flex-direction:column;min-width:0;} .nd-box .nd-op small{font-size:12px;color:var(--gris-suave);}
+.nd-priv{border:1px solid var(--gris-linea);}
+.nd-sep{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--gris-suave);margin-top:4px;}
+.nd-rapido{display:flex;flex-wrap:wrap;gap:6px;align-items:center;} #ndResumen{margin-left:auto;font-size:12px;font-weight:700;color:var(--rojo);}
+.nd-eq{border:1px solid var(--gris-linea);border-left:4px solid var(--c);border-radius:10px;}
+.nd-eqcab{display:flex;align-items:center;gap:6px;padding-right:8px;} .nd-eqcab .nd-op{flex:1;min-width:0;}
+.nd-tg{flex:none;border:1px solid var(--gris-linea);background:#fff;border-radius:20px;padding:5px 10px;font-size:12px;font-weight:700;cursor:pointer;color:#444;white-space:nowrap;}
+.nd-js{display:none;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0 6px;padding:4px 8px 8px 12px;border-top:1px solid var(--gris-linea);}
+.nd-eq.abierto .nd-js{display:grid;} .nd-box label.nd-j{padding:5px 8px!important;font-size:13px!important;min-height:0!important;height:auto!important;line-height:1.3!important;} .nd-js{align-items:start;}
+.nd-vacio{font-size:13px;color:var(--gris-suave);}
 </style>
 </head>
 <body>
@@ -2586,7 +2600,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.0';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.6.1';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -8338,23 +8352,39 @@ function _poblarDestinatariosClub(dest, dests) {
   const marc = new Set(Array.isArray(dests) ? dests : []), priv = dest === '__privado__' || !marc.size;
   const misJ = _misJugadoresEval(), eqIds = [...new Set(misJ.map(j => j.equipoId).filter(Boolean))];
   const eqs = eqIds.map(id => (DB.equipos || []).find(e => e.id === id)).filter(Boolean).sort((a, b) => _calOrdenComp(a.competicionId) - _calOrdenComp(b.competicionId) || (a.nombre || '').localeCompare(b.nombre || '', 'es'));
-  const L = 'display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:13px;font-weight:400;letter-spacing:normal;text-transform:none;opacity:1;margin:0;';
   const chk = (v, on) => `<input type="checkbox" data-dest="${v}" ${on ? 'checked' : ''} onchange="_toggleDestClub(this)">`;
-  box.innerHTML = `<label style="${L}">${chk('__privado__', priv)}🔒 Solo yo (nota privada)</label>
-    <div style="border-top:1px solid var(--gris-linea);margin:6px 0;"></div>
-    <div style="font-size:11px;font-weight:700;color:var(--gris-suave);margin-bottom:4px;">ENVIAR A FAMILIAS CON ACCESO "MI JUGADOR"</div>
+  box.style.maxHeight = 'none'; box.classList.add('nd-box');
+  box.innerHTML = `<label class="nd-op nd-priv">${chk('__privado__', priv)}<span><b>Solo yo</b><small>Nota privada, no la ve nadie más</small></span></label>
+    <div class="nd-sep">o envíala a las familias con acceso "Mi jugador"</div>
+    <div class="nd-rapido"><button type="button" class="btn btn-outline btn-xs" onclick="_ndTodos(true)">Todos mis equipos</button><button type="button" class="btn btn-outline btn-xs" onclick="_ndTodos(false)">Quitar todo</button><span id="ndResumen"></span></div>
     ${eqs.map(e => { const js = misJ.filter(j => j.equipoId === e.id).sort((a, b) => ((a.nombre || '') + (a.apellidos || '')).localeCompare((b.nombre || '') + (b.apellidos || ''), 'es'));
-      const alguno = js.some(j => marc.has('jug:' + j.id));
-      return `<div style="border:1px solid var(--gris-linea);border-radius:10px;padding:4px 10px;margin-bottom:6px;">
-        <label style="${L}font-weight:700;">${chk('eq:' + e.id, marc.has('eq:' + e.id))}👨‍👩‍👧 Familias de ${_escHtml(e.nombre)} <span style="color:var(--gris-suave);font-weight:400;">(${js.length})</span></label>
-        <details ${alguno ? 'open' : ''}><summary style="font-size:12px;color:var(--gris-suave);cursor:pointer;margin:2px 0 4px 26px;">Elegir jugadores concretos</summary>
-          <div style="padding-left:26px;">${js.map(j => `<label style="${L}">${chk('jug:' + j.id, marc.has('jug:' + j.id))}${_escHtml(((j.nombre || '') + ' ' + (j.apellidos || '')).trim())}</label>`).join('')}</div></details></div>`; }).join('') || '<div style="font-size:12px;color:var(--gris-suave);">No tienes jugadores en tus equipos.</div>'}`;
-  const det = box.closest('details'); if (det && !priv) det.open = true;
+      const nSel = js.filter(j => marc.has('jug:' + j.id)).length, col = e.competicionId ? _calColorComp(e.competicionId) : '#6B7280';
+      return `<div class="nd-eq" style="--c:${col}">
+        <div class="nd-eqcab"><label class="nd-op">${chk('eq:' + e.id, marc.has('eq:' + e.id))}<span><b>${_escHtml(e.nombre)}</b><small>Todas sus familias · ${js.length} jugador${js.length === 1 ? '' : 'es'}</small></span></label>
+          <button type="button" class="nd-tg" onclick="this.closest('.nd-eq').classList.toggle('abierto')">${nSel ? nSel + ' elegido' + (nSel > 1 ? 's' : '') : 'Elegir jugadores'} ▾</button></div>
+        <div class="nd-js">${js.map(j => `<label class="nd-op nd-j">${chk('jug:' + j.id, marc.has('jug:' + j.id))}<span>${_escHtml(((j.nombre || '') + ' ' + (j.apellidos || '')).trim())}</span></label>`).join('')}</div></div>`; }).join('') || '<div class="nd-vacio">No tienes jugadores en tus equipos.</div>'}`;
+  box.querySelectorAll('.nd-eq').forEach(d => { if (d.querySelector('.nd-js input:checked')) d.classList.add('abierto'); });
+  const det = box.closest('details'); if (det) det.open = true;
+  _ndResumen();
+}
+function _ndTodos(on) {
+  const box = document.getElementById('nDestinatarioBox');
+  box.querySelectorAll('input[data-dest]').forEach(c => { const d = c.dataset.dest; c.checked = on ? d.startsWith('eq:') : d === '__privado__'; });
+  _ndResumen();
+}
+function _ndResumen() {
+  const box = document.getElementById('nDestinatarioBox'), r = document.getElementById('ndResumen'); if (!box || !r) return;
+  const m = [...box.querySelectorAll('input[data-dest]:checked')].map(c => c.dataset.dest);
+  if (!m.length || m.includes('__privado__')) { r.textContent = 'Nota privada'; return; }
+  const jug = new Set(); m.forEach(d => { if (d.startsWith('jug:')) jug.add(d.slice(4)); if (d.startsWith('eq:')) (DB.jugadores || []).filter(j => j.equipoId === d.slice(3)).forEach(j => jug.add(j.id)); });
+  r.textContent = `Llegará a las familias de ${jug.size} jugador${jug.size === 1 ? '' : 'es'}`;
 }
 function _toggleDestClub(chk) {
   const box = document.getElementById('nDestinatarioBox'), cs = [...box.querySelectorAll('input[data-dest]')], pv = cs.find(c => c.dataset.dest === '__privado__');
-  if (chk === pv) { if (chk.checked) cs.forEach(c => { if (c !== pv) c.checked = false; }); else if (!cs.some(c => c.checked)) pv.checked = true; return; }
-  if (chk.checked) pv.checked = false; else if (!cs.some(c => c.checked)) pv.checked = true;
+  if (chk === pv) { if (chk.checked) cs.forEach(c => { if (c !== pv) c.checked = false; }); else if (!cs.some(c => c.checked)) pv.checked = true; }
+  else { if (chk.checked) pv.checked = false; else if (!cs.some(c => c.checked)) pv.checked = true; }
+  const eqDiv = chk.closest('.nd-eq'); if (eqDiv) { const n = eqDiv.querySelectorAll('.nd-js input:checked').length, tg = eqDiv.querySelector('.nd-tg'); if (tg) tg.textContent = (n ? n + ' elegido' + (n > 1 ? 's' : '') : 'Elegir jugadores') + ' ▾'; }
+  _ndResumen();
 }
 function _leerDestinatariosClub() {
   const box = document.getElementById('nDestinatarioBox'), m = [...box.querySelectorAll('input[data-dest]:checked')].map(c => c.dataset.dest);
