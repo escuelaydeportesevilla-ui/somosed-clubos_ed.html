@@ -2586,7 +2586,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.5.0';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.6.0';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -4047,6 +4047,8 @@ function nombreClub(clubId) {
 }
 
 function _etiquetaDestinatarioClub(clubId) {
+  if (String(clubId).startsWith('eq:')) { const e = (DB.equipos || []).find(x => x.id === clubId.slice(3)); return '👨‍👩‍👧 Familias de ' + (e ? e.nombre : 'un equipo'); }
+  if (String(clubId).startsWith('jug:')) { const jj = (DB.jugadores || []).find(x => x.id === clubId.slice(4)); return '👤 Familia de ' + (jj ? (jj.nombre + ' ' + (jj.apellidos || '')).trim() : 'un jugador'); }
   const c = (DB.clubes||[]).find(x=>x.user===clubId);
   if (c && c.esFamilia) {
     const hs = String(c.jugadorId || '').split(',').map(id => (DB.jugadores || []).find(x => x.id === id.trim())).filter(Boolean);
@@ -8148,6 +8150,7 @@ async function moverNoticia(id, direccion) {
   const todasNoticias = DB.noticias.filter(n => {
     if (n.destinatario === '__privado__') return n.autor === sesion.user;
     if (esAdmin) return true;
+    if (n.autor && n.autor === sesion.user) return true; // lo que ha enviado el propio club
     if (n.destinatarios && n.destinatarios.length) return n.destinatarios.includes(sesion.user);
     const dest = n.destinatario || 'todos';
     if (dest === 'todos') return true;
@@ -8174,6 +8177,7 @@ function renderNoticias() {
   const todasNoticias = DB.noticias.filter(n => {
     if (n.destinatario === '__privado__') return n.autor === sesion.user;
     if (esAdmin) return true;
+    if (n.autor && n.autor === sesion.user) return true; // lo que ha enviado el propio club
     if (n.destinatarios && n.destinatarios.length) return n.destinatarios.includes(sesion.user);
     const dest = n.destinatario || 'todos';
     if (dest === 'todos') return true;
@@ -8194,11 +8198,11 @@ function renderNoticias() {
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
           <span style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:2px 8px;border-radius:10px;background:${catBadge[n.categoria]||'#eee'};color:${catColor[n.categoria]||'#333'}">${n.categoria||'general'}</span>
           <span class="noticia-fecha">${_limpiarFecha(n.fecha)||''}</span>
-          ${esAdmin && n.destinatario && n.destinatario!=='todos' ? `<span style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:2px 8px;border-radius:10px;background:#EAF0FB;color:#1A56A0;">→ ${n.destinatario==='__privado__'?'🔒 Privado':(n.destinatarios&&n.destinatarios.length>1?n.destinatarios.map(_etiquetaDestinatarioClub).join(', '):_etiquetaDestinatarioClub(n.destinatario))}</span>` : ''}
+          ${(esAdmin || n.autor === sesion.user) && n.destinatario && n.destinatario!=='todos' ? `<span style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:2px 8px;border-radius:10px;background:#EAF0FB;color:#1A56A0;">→ ${n.destinatario==='__privado__'?'🔒 Privado':(n.destinatarios&&n.destinatarios.length>1?n.destinatarios.map(_etiquetaDestinatarioClub).join(', '):_etiquetaDestinatarioClub(n.destinatario))}</span>` : ''}
         </div>
         <div class="noticia-titulo">${n.titulo}</div>
         <div class="noticia-texto">${_renderTextoNoticia(n.texto)}</div>
-        ${(sesion.rol==='admin'&&n.destinatario!=='__privado__') || (n.destinatario==='__privado__'&&n.autor===sesion.user) ?`<div class="noticia-actions">
+        ${(sesion.rol==='admin'&&n.destinatario!=='__privado__') || (n.destinatario==='__privado__'&&n.autor===sesion.user) || (sesion.rol==='club'&&n.autor===sesion.user) ?`<div class="noticia-actions">
           <button class="btn btn-outline btn-xs" onclick="editarNoticia('${n.id}')">✏️ Editar</button>
           <button class="btn btn-outline btn-xs" onclick="duplicarNoticia('${n.id}')">📋 Duplicar</button>
           ${sesion.rol==='admin'?`<button class="btn btn-outline btn-xs" onclick="toggleDestacadaNoticia('${n.id}')">${n.destacada?'⭐ Quitar destacado':'☆ Destacar'}</button>
@@ -8326,9 +8330,40 @@ function cerrarImagenCompleta() {
   document.getElementById('modalImagenCompleta').classList.remove('open');
 }
 
+// Destinatarios para un club con evaluación: solo yo, o familias de sus equipos / jugadores concretos (eq:ID, jug:ID)
+window._notiDupDe = null;
+function _notiEditDest() { const n = (DB.noticias || []).find(x => x.id === (editNoticiaId || window._notiDupDe)); return n ? { d: n.destinatario || '__privado__', ds: n.destinatarios || [] } : { d: '__privado__', ds: [] }; }
+function _poblarDestinatariosClub(dest, dests) {
+  const box = document.getElementById('nDestinatarioBox'); if (!box) return;
+  const marc = new Set(Array.isArray(dests) ? dests : []), priv = dest === '__privado__' || !marc.size;
+  const misJ = _misJugadoresEval(), eqIds = [...new Set(misJ.map(j => j.equipoId).filter(Boolean))];
+  const eqs = eqIds.map(id => (DB.equipos || []).find(e => e.id === id)).filter(Boolean).sort((a, b) => _calOrdenComp(a.competicionId) - _calOrdenComp(b.competicionId) || (a.nombre || '').localeCompare(b.nombre || '', 'es'));
+  const L = 'display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:13px;font-weight:400;letter-spacing:normal;text-transform:none;opacity:1;margin:0;';
+  const chk = (v, on) => `<input type="checkbox" data-dest="${v}" ${on ? 'checked' : ''} onchange="_toggleDestClub(this)">`;
+  box.innerHTML = `<label style="${L}">${chk('__privado__', priv)}🔒 Solo yo (nota privada)</label>
+    <div style="border-top:1px solid var(--gris-linea);margin:6px 0;"></div>
+    <div style="font-size:11px;font-weight:700;color:var(--gris-suave);margin-bottom:4px;">ENVIAR A FAMILIAS CON ACCESO "MI JUGADOR"</div>
+    ${eqs.map(e => { const js = misJ.filter(j => j.equipoId === e.id).sort((a, b) => ((a.nombre || '') + (a.apellidos || '')).localeCompare((b.nombre || '') + (b.apellidos || ''), 'es'));
+      const alguno = js.some(j => marc.has('jug:' + j.id));
+      return `<div style="border:1px solid var(--gris-linea);border-radius:10px;padding:4px 10px;margin-bottom:6px;">
+        <label style="${L}font-weight:700;">${chk('eq:' + e.id, marc.has('eq:' + e.id))}👨‍👩‍👧 Familias de ${_escHtml(e.nombre)} <span style="color:var(--gris-suave);font-weight:400;">(${js.length})</span></label>
+        <details ${alguno ? 'open' : ''}><summary style="font-size:12px;color:var(--gris-suave);cursor:pointer;margin:2px 0 4px 26px;">Elegir jugadores concretos</summary>
+          <div style="padding-left:26px;">${js.map(j => `<label style="${L}">${chk('jug:' + j.id, marc.has('jug:' + j.id))}${_escHtml(((j.nombre || '') + ' ' + (j.apellidos || '')).trim())}</label>`).join('')}</div></details></div>`; }).join('') || '<div style="font-size:12px;color:var(--gris-suave);">No tienes jugadores en tus equipos.</div>'}`;
+  const det = box.closest('details'); if (det && !priv) det.open = true;
+}
+function _toggleDestClub(chk) {
+  const box = document.getElementById('nDestinatarioBox'), cs = [...box.querySelectorAll('input[data-dest]')], pv = cs.find(c => c.dataset.dest === '__privado__');
+  if (chk === pv) { if (chk.checked) cs.forEach(c => { if (c !== pv) c.checked = false; }); else if (!cs.some(c => c.checked)) pv.checked = true; return; }
+  if (chk.checked) pv.checked = false; else if (!cs.some(c => c.checked)) pv.checked = true;
+}
+function _leerDestinatariosClub() {
+  const box = document.getElementById('nDestinatarioBox'), m = [...box.querySelectorAll('input[data-dest]:checked')].map(c => c.dataset.dest);
+  if (!m.length || m.includes('__privado__')) return { destinatario: '__privado__', destinatarios: [] };
+  return { destinatario: m.length === 1 ? m[0] : 'multi', destinatarios: m };
+}
 function abrirModalNoticia() {
-  editNoticiaId = null;
-  document.getElementById('modalNoticiaTitle').textContent = sesion.rol==='club' ? 'Nueva nota privada' : 'Nueva noticia';
+  editNoticiaId = null; window._notiDupDe = null;
+  document.getElementById('modalNoticiaTitle').textContent = sesion.rol==='club' ? (puedeEvaluar() ? 'Nueva noticia o nota' : 'Nueva nota privada') : 'Nueva noticia';
   ['nTitulo'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('nTextoRico').innerHTML = '';
   document.getElementById('nImagenPortada').value = '';
@@ -8337,7 +8372,8 @@ function abrirModalNoticia() {
   document.getElementById('nCategoria').value = 'general';
   const wrapDest = document.getElementById('nDestinatarioWrap');
   if (sesion.rol==='club') {
-    if (wrapDest) wrapDest.style.display='none';
+    if (wrapDest) wrapDest.style.display = puedeEvaluar() ? '' : 'none';
+    if (puedeEvaluar()) _poblarDestinatariosClub(_notiEditDest().d, _notiEditDest().ds);
   } else {
     if (wrapDest) wrapDest.style.display='';
     _poblarDestinatarios('todos', []);
@@ -8414,7 +8450,7 @@ function _leerDestinatariosSeleccionados() {
 
 function duplicarNoticia(id) {
   const n = DB.noticias.find(x=>x.id===id); if (!n) return;
-  editNoticiaId = null;
+  editNoticiaId = null; window._notiDupDe = id;
   document.getElementById('modalNoticiaTitle').textContent = 'Nueva noticia (copia)';
   document.getElementById('nTitulo').value = 'Copia de ' + (n.titulo||'');
   document.getElementById('nTextoRico').innerHTML = _cargarTextoEnEditor(n.texto||'');
@@ -8424,7 +8460,8 @@ function duplicarNoticia(id) {
   document.getElementById('nCategoria').value = n.categoria||'general';
   const wrapDest = document.getElementById('nDestinatarioWrap');
   if (sesion.rol==='club') {
-    if (wrapDest) wrapDest.style.display='none';
+    if (wrapDest) wrapDest.style.display = puedeEvaluar() ? '' : 'none';
+    if (puedeEvaluar()) _poblarDestinatariosClub(_notiEditDest().d, _notiEditDest().ds);
   } else {
     if (wrapDest) wrapDest.style.display='';
     _poblarDestinatarios(n.destinatario||'todos', n.destinatarios||[]);
@@ -8434,7 +8471,7 @@ function duplicarNoticia(id) {
 }
 
 function editarNoticia(id) {
-  editNoticiaId = id;
+  editNoticiaId = id; window._notiDupDe = null;
   const n = DB.noticias.find(x=>x.id===id); if (!n) return;
   document.getElementById('modalNoticiaTitle').textContent = sesion.rol==='club' ? 'Editar nota privada' : 'Editar noticia';
   document.getElementById('nTitulo').value    = n.titulo||'';
@@ -8445,7 +8482,8 @@ function editarNoticia(id) {
   document.getElementById('nCategoria').value = n.categoria||'general';
   const wrapDest = document.getElementById('nDestinatarioWrap');
   if (sesion.rol==='club') {
-    if (wrapDest) wrapDest.style.display='none';
+    if (wrapDest) wrapDest.style.display = puedeEvaluar() ? '' : 'none';
+    if (puedeEvaluar()) _poblarDestinatariosClub(_notiEditDest().d, _notiEditDest().ds);
   } else {
     if (wrapDest) wrapDest.style.display='';
     _poblarDestinatarios(n.destinatario||'todos', n.destinatarios||[]);
@@ -8454,7 +8492,7 @@ function editarNoticia(id) {
 }
 
 async function guardarNoticia() {
-  const seleccionDest = sesion.rol==='club' ? { destinatario: '__privado__', destinatarios: [] } : _leerDestinatariosSeleccionados();
+  const seleccionDest = sesion.rol==='club' ? (puedeEvaluar() ? _leerDestinatariosClub() : { destinatario: '__privado__', destinatarios: [] }) : _leerDestinatariosSeleccionados();
   const esNueva = !editNoticiaId;
   const datos = {
     titulo:       document.getElementById('nTitulo').value.trim(),
@@ -8473,7 +8511,7 @@ async function guardarNoticia() {
   } else {
     DB.noticias.push({ id: uid(), orden: Date.now(), destacada: false, ...datos });
   }
-  await saveCol('noticias'); cerrarModal('modalNoticia'); toast('Noticia publicada'); renderNoticias();
+  await saveCol('noticias'); cerrarModal('modalNoticia'); toast(seleccionDest.destinatario === '__privado__' ? 'Nota guardada' : (sesion.rol === 'club' ? '📣 Enviada a las familias elegidas' : 'Noticia publicada')); renderNoticias();
 
   // Aviso por email: solo noticias nuevas dirigidas a clubes/familias concretos (no "Todos" ni privadas)
   if (esNueva && sesion.rol === 'admin') {
@@ -8731,7 +8769,7 @@ function renderVistaFamiliaJugador() {
   const noticias = _ordenarNoticias((DB.noticias||[]).filter(n => {
     if (n.destinatario === '__privado__') return false;
     if (n.destinatario === 'todos' || !n.destinatario) return true;
-    if (n.destinatarios && n.destinatarios.length) return n.destinatarios.includes(sesion.user);
+    if (n.destinatarios && n.destinatarios.length) return n.destinatarios.includes(sesion.user) || n.destinatarios.includes('jug:' + j.id) || (!!j.equipoId && n.destinatarios.includes('eq:' + j.equipoId));
     return n.destinatario === sesion.user;
   }));
 
@@ -8765,7 +8803,7 @@ function renderVistaFamiliaJugador() {
     </div>
 
     <div style="display:${tab==='evaluaciones'?'block':'none'};">
-      <h2 style="font-size:14px;letter-spacing:1px;text-transform:uppercase;color:var(--rojo);border-bottom:2px solid #FADBD8;padding-bottom:6px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;">📝 Evaluaciones ${evaluaciones.some(e => e.jugadorId === j.id) ? `<button class="btn btn-rojo btn-sm" onclick="evalGrafica('${j.id}')">📈 Ver evolución</button>` : ''}</h2>
+      <h2 style="font-size:14px;letter-spacing:1px;text-transform:uppercase;color:var(--rojo);border-bottom:2px solid #FADBD8;padding-bottom:6px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;">📝 Evaluaciones ${evaluaciones.some(e => e.jugadorId === j.id) ? `<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;"><button class="btn btn-outline btn-sm" onclick="evalGrafica('${j.id}')">📈 Ver evolución</button><button class="btn btn-rojo btn-sm" onclick="famInformeAbrir('${j.id}')">🎁 Descargar informe</button></span>` : ''}</h2>
       <div id="famEvaluacionesList" style="margin-bottom:8px;">
         ${!evaluaciones.length ? '<div class="empty-state"><div class="ei">📝</div><p>Todavía no hay evaluaciones registradas.</p></div>' :
           evaluaciones.map(ev => `
@@ -10598,6 +10636,117 @@ async function famCopiar(id) {
   const f = window._fa.lista.find(x => x.id === id); if (!f) return; const t = _faMensaje(f);
   try { await navigator.clipboard.writeText(t); toast('📋 Mensaje copiado'); }
   catch (e) { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('📋 Mensaje copiado'); } catch (e2) { toast('No se pudo copiar'); } ta.remove(); }
+}
+
+// ══════════════════════════════════════════════════════
+//  INFORME DE EVALUACIÓN PARA FAMILIAS (para imprimir / regalar)
+// ══════════════════════════════════════════════════════
+function famInformeAbrir(jid) {
+  const evs = (DB.evaluaciones || []).filter(e => e.jugadorId === jid && _egMedia(e, CAMPOS_ASPECTOS_EVAL) != null);
+  if (!evs.length) { toast('Todavía no hay evaluaciones con puntuación'); return; }
+  const keys = [...new Set(evs.map(e => _evalTrim(_limpiarFecha(e.fecha)).key))].sort();
+  document.getElementById('famInfPop')?.remove();
+  const pop = document.createElement('div'); pop.className = 'cal-pop-fondo'; pop.id = 'famInfPop'; pop.style.display = 'none';
+  pop.innerHTML = `<div class="cal-pop-caja" role="dialog" aria-modal="true" style="max-width:460px;"><div class="cal-pop-cab" style="--c:#7B1E3A;">
+      <div style="min-width:0;"><div class="cal-pop-cat">Informe de evaluación</div><div class="cal-pop-nom">Para imprimir o guardar en PDF</div></div>
+      <button class="cal-pop-x" onclick="_popCerrar()" aria-label="Cerrar">✕</button></div>
+    <div class="cal-pop-cuerpo"><label class="fb-f"><span>Periodo</span><select id="famInfPer" style="padding:10px;border:1px solid #ddd;border-radius:10px;font:inherit;">
+      <option value="TEMP">Toda la temporada (${evs.length} evaluaciones)</option>
+      ${keys.map(k => { const T = _evalTrimDeKey(k), n = evs.filter(e => _evalTrim(_limpiarFecha(e.fecha)).key === k).length; return `<option value="${k}">${_escHtml(T ? T.label.charAt(0).toUpperCase() + T.label.slice(1) : k)} (${n})</option>`; }).join('')}</select></label>
+      <label class="ia-chk" style="margin-top:12px;"><input type="checkbox" id="famInfDedic" onchange="document.getElementById('famInfDedicTxt').style.display=this.checked?'':'none'"><span><b>Añadir una dedicatoria</b><br><small>Un mensaje vuestro que aparece al final</small></span></label>
+      <textarea id="famInfDedicTxt" rows="3" placeholder="Ej.: ¡Estamos muy orgullosos de ti! Papá y mamá" style="width:100%;border:1px solid #ddd;border-radius:10px;padding:10px;font:inherit;display:none;"></textarea>
+      <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-rojo" onclick="famInformeGenerar('${jid}')">Generar informe</button></div></div></div>`;
+  document.body.appendChild(pop); _popAbrir('famInfPop');
+}
+function _famInformeHTML(jid, per, dedic) {
+  const j = (DB.jugadores || []).find(x => x.id === jid); if (!j) return '';
+  let evs = (DB.evaluaciones || []).filter(e => e.jugadorId === jid && _egMedia(e, CAMPOS_ASPECTOS_EVAL) != null);
+  if (per !== 'TEMP') evs = evs.filter(e => _evalTrim(_limpiarFecha(e.fecha)).key === per);
+  evs.sort((a, b) => String(_limpiarFecha(a.fecha)).localeCompare(String(_limpiarFecha(b.fecha))));
+  if (!evs.length) return '';
+  const eq = (DB.equipos || []).find(e => e.id === j.equipoId), comp = eq ? (DB.competiciones || []).find(c => c.id === eq.competicionId) : null;
+  const clubN = eq ? (_eqClubs(eq).filter(c => c && c !== 'cbedadmin').map(nombreClub)[0] || '') : '';
+  const T = per === 'TEMP' ? null : _evalTrimDeKey(per), temp = _evalTrim(_limpiarFecha(evs[evs.length - 1].fecha)).key.slice(0, 7);
+  const perTxt = T ? T.label.charAt(0).toUpperCase() + T.label.slice(1) : 'Temporada ' + temp;
+  const med = c => { const v = evs.map(e => Number(e[c])).filter(n => n > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const asp = {}; CAMPOS_ASPECTOS_EVAL.forEach(c => asp[c] = med(c));
+  const blo = _EVAL_GRUPOS.map(([g, ...as]) => { const v = as.map(([c]) => asp[c]).filter(x => x != null); return { g: g.replace(/^\S+\s/, ''), v: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, as }; });
+  const vs = Object.values(asp).filter(x => x != null), media = vs.reduce((a, b) => a + b, 0) / vs.length;
+  const nivel = NIVELES_VALORACION[Math.max(0, Math.min(4, Math.round(media) - 1))];
+  const nomA = {}; _EVAL_GRUPOS.forEach(([, ...as]) => as.forEach(([c, l]) => nomA[c] = l));
+  const ord = Object.entries(asp).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  const top = ord.slice(0, 2).map(x => nomA[x[0]]), bajo = ord.length > 3 ? ord.slice(-2).reverse().map(x => nomA[x[0]]) : [];
+  const f1 = n => n == null ? '—' : n.toFixed(1).replace('.', ',');
+  const est = (n, cls) => { const r = Math.round((n || 0) * 2) / 2; let s = ''; for (let i = 1; i <= 5; i++) s += `<span class="st ${r >= i ? 'on' : (r >= i - .5 ? 'half' : '')}">★</span>`; return `<span class="stars ${cls || ''}">${s}</span>`; };
+  const coms = evs.map(e => ({ t: String(e.observacionesParaFamilia || '').trim(), f: _limpiarFecha(e.fecha), a: e.evaluador })).filter(x => x.t).slice(-3);
+  const evaluadores = [...new Set(evs.map(e => e.evaluador).filter(Boolean))];
+  const pts = evs.map(e => _egMedia(e, CAMPOS_ASPECTOS_EVAL));
+  let svg = '';
+  if (pts.length > 1) { const W = 520, H = 120, mL = 26, mR = 14, mT = 12, mB = 22, iw = W - mL - mR, ih = H - mT - mB, X = i => mL + i * iw / (pts.length - 1), Y = v => mT + ih - (v - 1) / 4 * ih;
+    svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;">${[1, 3, 5].map(v => `<line x1="${mL}" x2="${W - mR}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eadfd6"/><text x="${mL - 6}" y="${Y(v) + 4}" font-size="10" text-anchor="end" fill="#9a8a80">${v}</text>`).join('')}
+      <path d="M${pts.map((v, i) => X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' L')}" fill="none" stroke="#7B1E3A" stroke-width="3" stroke-linejoin="round"/>
+      ${pts.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="4.5" fill="#C9A227" stroke="#fff" stroke-width="2"/>`).join('')}
+      ${evs.map((e, i) => (i === 0 || i === evs.length - 1 || pts.length <= 8) ? `<text x="${X(i)}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#9a8a80">${_limpiarFecha(e.fecha).slice(8, 10)}/${_limpiarFecha(e.fecha).slice(5, 7)}</text>` : '').join('')}</svg>`; }
+  const nombre = _escHtml(((j.nombre || '') + ' ' + (j.apellidos || '')).trim()), pila = _escHtml(j.nombre || '');
+  const hoy = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Informe de evaluación · ${nombre}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,800;1,500&family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    @page{size:A4;margin:0;} *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    body{margin:0;background:#e9e4df;font-family:'Lato',Arial,sans-serif;color:#2a2224;}
+    .bar{position:sticky;top:0;background:#2a2224;text-align:center;padding:10px;z-index:5;} .bar button{background:#C9A227;color:#2a2224;border:0;border-radius:8px;padding:10px 20px;font-weight:900;font-size:14px;cursor:pointer;}
+    .hoja{width:210mm;min-height:297mm;margin:16px auto;background:#fffdf9;position:relative;padding:17mm 16mm 14mm;box-shadow:0 10px 40px rgba(0,0,0,.18);overflow:hidden;}
+    .hoja::before{content:'';position:absolute;inset:7mm;border:2px solid #7B1E3A;pointer-events:none;}
+    .hoja::after{content:'';position:absolute;inset:9mm;border:1px solid #C9A227;pointer-events:none;}
+    .esq{position:absolute;width:16mm;height:16mm;border-color:#C9A227;border-style:solid;z-index:1;} .e1{top:5mm;left:5mm;border-width:3px 0 0 3px;} .e2{top:5mm;right:5mm;border-width:3px 3px 0 0;} .e3{bottom:5mm;left:5mm;border-width:0 0 3px 3px;} .e4{bottom:5mm;right:5mm;border-width:0 3px 3px 0;}
+    .cab{text-align:center;position:relative;z-index:2;} .kick{font-size:10.5px;letter-spacing:4px;text-transform:uppercase;color:#7B1E3A;font-weight:900;}
+    h1{font-family:'Playfair Display',serif;font-weight:800;font-size:34px;margin:6px 0 2px;color:#2a2224;} .per{font-family:'Playfair Display',serif;font-style:italic;color:#7d6b60;font-size:15px;}
+    .orn{display:flex;align-items:center;justify-content:center;gap:10px;color:#C9A227;margin:10px 0;} .orn i{display:block;width:70px;height:1px;background:#C9A227;}
+    .quien{text-align:center;margin:6px 0 14px;} .quien .n{font-family:'Playfair Display',serif;font-weight:800;font-size:30px;color:#7B1E3A;line-height:1.1;} .quien .e{font-size:13px;color:#7d6b60;margin-top:4px;letter-spacing:.5px;}
+    .hero{display:flex;align-items:center;gap:18px;justify-content:center;margin:10px 0 16px;}
+    .medalla{flex:none;width:118px;height:118px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f3dc8a,#C9A227 60%,#a5831a);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#2a2224;box-shadow:0 0 0 5px #fffdf9,0 0 0 7px #C9A227,0 8px 18px rgba(0,0,0,.18);}
+    .medalla b{font-family:'Playfair Display',serif;font-size:38px;line-height:1;} .medalla span{font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:900;}
+    .nivel{max-width:260px;} .nivel .t{font-family:'Playfair Display',serif;font-size:24px;font-weight:800;color:#2a2224;} .nivel .s{font-size:12.5px;color:#7d6b60;margin-top:4px;line-height:1.45;}
+    .stars{white-space:nowrap;} .stars .st{color:#e2d6c8;font-size:15px;letter-spacing:1px;} .stars .st.on{color:#C9A227;} .stars .st.half{background:linear-gradient(90deg,#C9A227 50%,#e2d6c8 50%);-webkit-background-clip:text;background-clip:text;color:transparent;}
+    .stars.big .st{font-size:20px;}
+    .blq{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 14px;}
+    .b{border:1px solid #eadfd6;border-radius:10px;padding:10px 12px;background:#fff;} .b h3{margin:0 0 6px;font-family:'Playfair Display',serif;font-size:16px;color:#7B1E3A;display:flex;justify-content:space-between;align-items:baseline;} .b h3 small{font-family:'Lato';font-size:13px;color:#2a2224;font-weight:900;}
+    .a{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px;padding:3px 0;border-top:1px dashed #efe6dd;} .b h3 + .a{border-top:0;}
+    .dos{display:grid;grid-template-columns:1.2fr 1fr;gap:12px;margin-bottom:12px;}
+    .caja{border:1px solid #eadfd6;border-radius:10px;padding:10px 12px;background:#fff;} .caja h4{margin:0 0 6px;font-size:10.5px;letter-spacing:2.5px;text-transform:uppercase;color:#7B1E3A;}
+    .caja ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6;}
+    .cita{font-family:'Playfair Display',serif;font-style:italic;font-size:14.5px;line-height:1.5;color:#3a2f31;border-left:3px solid #C9A227;padding:2px 0 2px 12px;margin:6px 0;}
+    .cita small{display:block;font-family:'Lato';font-style:normal;font-size:11px;color:#9a8a80;margin-top:3px;}
+    .cierre{text-align:center;margin-top:14px;} .cierre .g{font-family:'Playfair Display',serif;font-weight:800;font-size:22px;color:#7B1E3A;} .cierre .s{font-size:13px;color:#5a4c47;margin-top:4px;}
+    .dedic{margin:12px auto 0;max-width:150mm;text-align:center;font-family:'Playfair Display',serif;font-style:italic;font-size:15px;color:#2a2224;background:#fbf5e6;border:1px solid #efdfb1;border-radius:10px;padding:10px 14px;}
+    .firmas{display:flex;justify-content:space-around;gap:16px;margin-top:18px;font-size:11.5px;color:#7d6b60;text-align:center;} .firmas div{min-width:50mm;border-top:1px solid #b8a99d;padding-top:5px;}
+    .pie{text-align:center;font-size:9.5px;letter-spacing:2px;text-transform:uppercase;color:#b8a99d;margin-top:12px;}
+    @media print{body{background:#fff;} .bar{display:none;} .hoja{margin:0;box-shadow:none;}}
+    @media screen and (max-width:820px){.hoja{width:auto;min-height:0;margin:10px;padding:15mm 9mm;} .blq,.dos{grid-template-columns:1fr;} .hero{flex-direction:column;text-align:center;} h1{font-size:28px;}}
+  </style></head><body>
+  <div class="bar"><button onclick="print()">Imprimir / Guardar en PDF</button></div>
+  <div class="hoja"><span class="esq e1"></span><span class="esq e2"></span><span class="esq e3"></span><span class="esq e4"></span>
+    <div class="cab"><div class="kick">${_escHtml(clubN || 'Escuela & Deporte')} · Temporada ${_escHtml(temp)}</div>
+      <h1>Informe de Evaluación</h1><div class="per">${_escHtml(perTxt)} · ${evs.length} evaluaci${evs.length === 1 ? 'ón' : 'ones'}</div>
+      <div class="orn"><i></i>★<i></i></div></div>
+    <div class="quien"><div class="n">${nombre}</div><div class="e">${_escHtml(eq ? eq.nombre : '')}${comp ? ' · ' + _escHtml(_compPartes(comp).cat || '') : ''}${j.dorsal ? ' · Dorsal ' + _escHtml(j.dorsal) : ''}</div></div>
+    <div class="hero"><div class="medalla"><b>${f1(media)}</b><span>de 5</span></div>
+      <div class="nivel"><div class="t">${_escHtml(nivel)}</div>${est(media, 'big')}<div class="s">Valoración media del periodo en técnica, condición física y actitud.</div></div></div>
+    <div class="blq">${blo.map(b => `<div class="b"><h3>${_escHtml(b.g)} <small>${f1(b.v)}</small></h3>${b.as.map(([c, l]) => `<div class="a"><span>${_escHtml(l)}</span>${est(asp[c])}</div>`).join('')}</div>`).join('')}</div>
+    <div class="dos"><div class="caja"><h4>Su evolución</h4>${svg || '<div style="font-size:12.5px;color:#7d6b60;">Con más evaluaciones aparecerá aquí su progresión.</div>'}</div>
+      <div class="caja"><h4>Lo que más destaca</h4><ul>${top.map(t => `<li>${_escHtml(t)}</li>`).join('')}</ul>${bajo.length ? `<h4 style="margin-top:8px;">Seguimos trabajando</h4><ul>${bajo.map(t => `<li>${_escHtml(t)}</li>`).join('')}</ul>` : ''}</div></div>
+    ${coms.length ? `<div class="caja"><h4>Palabras de su entrenador</h4>${coms.map(c => `<div class="cita">“${_escHtml(c.t)}”<small>${_escHtml(_convFmtFecha(c.f))}${c.a ? ' · ' + _escHtml(c.a) : ''}</small></div>`).join('')}</div>` : ''}
+    <div class="cierre"><div class="g">¡Enhorabuena, ${pila}!</div><div class="s">Sigue disfrutando, aprendiendo y creciendo con tu equipo.</div></div>
+    ${dedic ? `<div class="dedic">${_escHtml(dedic).replace(/\n/g, '<br>')}</div>` : ''}
+    <div class="firmas"><div>${_escHtml(evaluadores.join(' · ') || 'El cuerpo técnico')}<br>Cuerpo técnico</div><div>${_escHtml(hoy)}<br>Fecha</div></div>
+    <div class="pie">ClubOS ED · Escuela &amp; Deporte</div>
+  </div></body></html>`;
+}
+function famInformeGenerar(jid) {
+  const per = (document.getElementById('famInfPer') || {}).value || 'TEMP', dedic = document.getElementById('famInfDedic')?.checked ? (document.getElementById('famInfDedicTxt').value || '').trim() : '';
+  const html = _famInformeHTML(jid, per, dedic); if (!html) { toast('No hay evaluaciones en ese periodo'); return; }
+  const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para ver el informe'); return; }
+  w.document.open(); w.document.write(html); w.document.close(); _popCerrar();
 }
 
 // ── Evaluar un equipo completo (todos sus jugadores con el mismo sistema) ──
