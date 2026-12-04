@@ -2600,7 +2600,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.2';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.6.3';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -10806,6 +10806,8 @@ function _evTarjetaHTML(ev, msg) {
   const v = c => Number(ev[c]) > 0 ? Number(ev[c]) : null, pt = n => n == null ? '–' : Math.min(99, Math.round(n * 20));
   const blo = _EVAL_GRUPOS.map(([g, ...as]) => { const xs = as.map(([c]) => v(c)).filter(x => x != null); return { g: g.replace(/^\S+\s/, ''), ab: g.replace(/^\S+\s/, '').slice(0, 3).toUpperCase(), v: xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null, as }; });
   const media = _egMedia(ev, CAMPOS_ASPECTOS_EVAL), ovr = pt(media);
+  const f1 = n => n == null ? '–' : n.toFixed(1).replace('.', ','), nivel = NIVELES_VALORACION[Math.max(0, Math.min(4, Math.round(media) - 1))];
+  const est = n => { const r = Math.round((n || 0) * 2) / 2; let s = ''; for (let i = 1; i <= 5; i++) s += `<i class="${r >= i ? 'on' : (r >= i - .5 ? 'half' : '')}">★</i>`; return `<span class="stars">${s}</span>`; };
   const nombre = _escHtml((j.nombre || '').trim()), apellidos = _escHtml((j.apellidos || '').trim());
   const iniciales = ((j.nombre || '?')[0] + ((j.apellidos || '')[0] || '')).toUpperCase();
   const fecha = _convFmtFecha(_limpiarFecha(ev.fecha));
@@ -10833,12 +10835,15 @@ function _evTarjetaHTML(ev, msg) {
       background:radial-gradient(circle at 35% 30%,#ffe9a3,#E8B930 60%,#b58a14);box-shadow:0 0 0 2mm rgba(255,255,255,.12),0 10px 26px rgba(0,0,0,.45);}
     .nom{text-align:center;margin-top:5mm;line-height:1;} .nom span{display:block;margin-top:1mm;} .nom b{display:block;font-family:'Bebas Neue';font-size:58px;letter-spacing:2px;} .nom span{font-family:'Barlow Condensed';font-weight:700;font-size:20px;letter-spacing:3px;text-transform:uppercase;color:#d6cfd2;}
     .eq{text-align:center;margin-top:3mm;font-family:'Barlow Condensed';font-weight:700;font-size:14px;letter-spacing:2px;text-transform:uppercase;color:#E8B930;}
-    .bl{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin:6mm 10mm 0;}
+    .bl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;margin:6mm 10mm 0;}
     .b{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:4mm;padding:3mm 3.5mm;}
     .b h3{margin:0 0 2mm;display:flex;justify-content:space-between;align-items:baseline;font-family:'Barlow Condensed';font-weight:900;font-size:17px;letter-spacing:2px;}
     .b h3 em{font-style:normal;font-family:'Bebas Neue';font-size:34px;color:#E8B930;letter-spacing:1px;}
     .at{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:2mm;row-gap:.8mm;font-size:12.5px;margin:1.8mm 0;color:#eee;} .at span{order:1;} .at b{order:2;text-align:right;font-family:'Barlow Condensed';font-size:15px;} .at i{order:3;grid-column:1/-1;}
     .at i{display:block;height:1.6mm;border-radius:1mm;background:rgba(255,255,255,.12);overflow:hidden;} .at i u{display:block;height:100%;background:linear-gradient(90deg,#E8B930,#ffe9a3);}
+    .stars{white-space:nowrap;letter-spacing:1px;} .stars i{font-style:normal;color:rgba(255,255,255,.18);} .stars i.on{color:#E8B930;} .stars i.half{background:linear-gradient(90deg,#E8B930 50%,rgba(255,255,255,.18) 50%);-webkit-background-clip:text;background-clip:text;color:transparent;}
+    .ovr small{line-height:1.5;margin-top:10px;} .ovr small .stars{font-size:20px;letter-spacing:2px;} .ovr small .stars i{font-size:20px;}
+    .at2{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;margin:1.6mm 0;color:#ddd;line-height:1.15;} .at2 .stars{font-size:14px;letter-spacing:0;}
     .dest{display:flex;justify-content:center;gap:3mm;margin:5mm 10mm 0;flex-wrap:wrap;} .dest span{font-family:'Barlow Condensed';font-weight:800;font-size:13px;letter-spacing:2px;text-transform:uppercase;border:1px solid #E8B930;color:#E8B930;border-radius:20px;padding:1.2mm 4mm;}
     .msg{margin:6mm 10mm 0;background:#fff;color:#141015;border-radius:4mm;padding:5mm 6mm;position:relative;}
     .msg::before{content:'';position:absolute;left:0;top:4mm;bottom:4mm;width:1.5mm;background:#7B1E3A;border-radius:0 2mm 2mm 0;}
@@ -10851,11 +10856,11 @@ function _evTarjetaHTML(ev, msg) {
   </style></head><body>
   <div class="bar"><button onclick="print()">Imprimir / PDF</button><button class="s" onclick="descargar()">Descargar imagen</button></div>
   <div class="hoja"><div class="card" id="card">
-    <div class="top"><div class="ovr">${ovr}<small>VALORACIÓN</small></div><div class="club"><b>${_escHtml(clubN)}</b><span>${_escHtml(cat)}${eq && comp && _calModalidad(comp) === 'Fútbol 7' ? ' · F7' : ''}</span></div></div>
+    <div class="top"><div class="ovr">${f1(media)}<small>${est(media)}<br>${_escHtml(nivel.toUpperCase())}</small></div><div class="club"><b>${_escHtml(clubN)}</b><span>${_escHtml(cat)}${eq && comp && _calModalidad(comp) === 'Fútbol 7' ? ' · F7' : ''}</span></div></div>
     <div class="avatar">${j.dorsal ? _escHtml(j.dorsal) : _escHtml(iniciales)}</div>
     <div class="nom"><b>${nombre}</b><span>${apellidos}</span></div>
     <div class="eq">${_escHtml(eq ? eq.nombre : '')}</div>
-    <div class="bl">${blo.map(b => `<div class="b"><h3>${_escHtml(b.ab)} <em>${pt(b.v)}</em></h3>${b.as.map(([c, l]) => `<div class="at"><span>${_escHtml(l)}</span><i><u style="width:${(v(c) || 0) * 20}%"></u></i><b>${pt(v(c))}</b></div>`).join('')}</div>`).join('')}</div>
+    <div class="bl">${blo.map(b => `<div class="b"><h3>${_escHtml(b.ab)} <em>${f1(b.v)}</em></h3>${b.as.map(([c, l]) => `<div class="at2"><span>${_escHtml(l)}</span>${est(v(c))}</div>`).join('')}</div>`).join('')}</div>
     ${mejores.length ? `<div class="dest">${mejores.map(c => `<span>★ ${_escHtml(nomA[c])}</span>`).join('')}</div>` : ''}
     ${msg ? `<div class="msg"><h4>Mensaje de tu entrenador</h4><p>${_escHtml(msg)}</p>${ev.evaluador ? `<div class="f">— ${_escHtml(ev.evaluador)}</div>` : ''}</div>` : ''}
     <div class="pie"><span>${_escHtml(_evalEtiqueta(ev))}</span><span>${_escHtml(fecha)}</span></div>
