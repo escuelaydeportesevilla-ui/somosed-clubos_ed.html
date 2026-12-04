@@ -1393,6 +1393,8 @@ body.sobrio .ia-paso>b{background:var(--sb-tx);}
 .nd-js{display:none;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0 6px;padding:4px 8px 8px 12px;border-top:1px solid var(--gris-linea);}
 .nd-eq.abierto .nd-js{display:grid;} .nd-box label.nd-j{padding:5px 8px!important;font-size:13px!important;min-height:0!important;height:auto!important;line-height:1.3!important;} .nd-js{align-items:start;}
 .nd-vacio{font-size:13px;color:var(--gris-suave);}
+.tj-ia{margin-top:12px;border:1px solid var(--gris-linea);border-radius:12px;background:#FBFAFA;} .tj-ia summary{cursor:pointer;padding:10px 12px;font-weight:800;font-size:14px;color:var(--rojo);} .tj-ia-c{padding:0 12px 12px;}
+.tj-ia input{width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:10px;font:inherit;font-size:14px;}
 </style>
 </head>
 <body>
@@ -2600,7 +2602,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.3';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.6.5';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -10794,10 +10796,51 @@ function evTarjetaAbrir(evId) {
       <button class="cal-pop-x" onclick="_popCerrar()" aria-label="Cerrar">✕</button></div>
     <div class="cal-pop-cuerpo">
       <label class="fb-f"><span>Mensaje para ${_escHtml(j ? j.nombre : 'el jugador')}</span>
-        <textarea id="evTarjMsg" rows="5" maxlength="420" style="width:100%;border:1px solid #ddd;border-radius:10px;padding:10px;font:inherit;font-size:14px;" placeholder="Escríbele algo personal: lo que más te ha gustado, un reto para el próximo trimestre…">${_escHtml(ev.observacionesParaFamilia || '')}</textarea></label>
+        <textarea id="evTarjMsg" rows="5" maxlength="480" style="width:100%;border:1px solid #ddd;border-radius:10px;padding:10px;font:inherit;font-size:14px;" placeholder="Escríbele algo personal: lo que más te ha gustado, un reto para el próximo trimestre…">${_escHtml(ev.observacionesParaFamilia || '')}</textarea></label>
+      <details class="tj-ia"><summary>✨ Ayúdame a redactarlo con IA</summary>
+        <div class="tj-ia-c">
+          <label class="fb-f"><span>1 · Ideas clave, separadas por comas</span><input id="tjIdeas" placeholder="Ej.: más confianza, buena actitud, categoría mixta, sonrisa, seguir con la resistencia"></label>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;"><button type="button" class="btn btn-rojo btn-sm" onclick="tjPrompt('${ev.id}')">2 · Generar y copiar prompt</button><a class="btn btn-outline btn-sm" href="https://claude.ai/new" target="_blank" rel="noopener">Abrir Claude ↗</a></div>
+          <textarea id="tjPromptTxt" rows="6" readonly onclick="this.select()" style="display:none;margin-top:8px;width:100%;font-size:12px;background:#FAF7F8;border:1px solid #ddd;border-radius:10px;padding:8px;"></textarea>
+          <label class="fb-f" style="margin-top:10px;"><span>3 · Pega aquí la respuesta de Claude</span><textarea id="tjResp" rows="4" style="width:100%;border:1px solid #ddd;border-radius:10px;padding:10px;font:inherit;font-size:14px;" placeholder="Pega la respuesta completa…"></textarea></label>
+          <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" onclick="tjUsarResp('${ev.id}')">4 · Usar como mensaje ↑</button></div>
+          <div class="ia-nota">🔒 A la IA no le llega el nombre del niño: va como [NOMBRE] y se cambia al pegar la respuesta.</div>
+        </div></details>
       <div class="ia-nota">Se puede imprimir, guardar en PDF o descargar como imagen para enviarla por WhatsApp.</div>
       <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-rojo" onclick="evTarjetaGenerar('${ev.id}')">Generar tarjeta</button></div></div></div>`;
   document.body.appendChild(pop); _popAbrir('evTarjPop');
+}
+// ── Asistente IA para el mensaje de la tarjeta ──
+function _tjPromptTexto(ev, ideas) {
+  const j = (DB.jugadores || []).find(x => x.id === ev.jugadorId) || {}, eq = (DB.equipos || []).find(e => e.id === j.equipoId), comp = eq ? (DB.competiciones || []).find(c => c.id === eq.competicionId) : null;
+  const v = c => Number(ev[c]) > 0 ? Number(ev[c]) : null, L = [];
+  L.push('Eres el entrenador de un equipo de fútbol base. Escribe un mensaje corto y personal para un jugador o jugadora, que irá impreso en una tarjeta que se le regala. Escríbele directamente a él/ella (de tú), en español.');
+  L.push('', 'Llámale siempre [NOMBRE] (es un marcador; no lo cambies).');
+  L.push(`Categoría: ${comp ? (_compPartes(comp).cat || '-') : '-'} · Evaluación: ${_evalEtiqueta(ev).replace(/^\S+\s/, '')}`);
+  L.push('', 'Sus valoraciones de 1 a 5 (1 necesita refuerzo, 5 excelente):');
+  _EVAL_GRUPOS.forEach(([g, ...as]) => L.push('- ' + g.replace(/^\S+\s/, '') + ': ' + as.map(([c, l]) => l + ' ' + (v(c) || '-')).join(', ')));
+  L.push('', 'IDEAS QUE QUIERO QUE APAREZCAN (respétalas y desarróllalas):', ideas.split(',').map(x => x.trim()).filter(Boolean).map(x => '- ' + x).join('\n') || '- (sin ideas)');
+  L.push('', 'INSTRUCCIONES:', '- Tono cercano, motivador y sincero, adaptado a un niño o niña. Reconoce lo bueno y plantea el reto de mejora en positivo.',
+    '- Entre 50 y 80 palabras, máximo 400 caracteres. Un solo párrafo.', '- Sin emojis, sin comillas, sin saludo formal ni firma, sin títulos.',
+    '- Responde SOLO con el texto del mensaje, sin nada antes ni después.');
+  return L.join('\n');
+}
+async function tjPrompt(evId) {
+  const ev = (DB.evaluaciones || []).find(x => x.id === evId); if (!ev) return;
+  const ideas = (document.getElementById('tjIdeas') || {}).value || '';
+  if (!ideas.trim()) toast('⚠️ Escribe alguna idea clave para que el mensaje sea personal');
+  const t = _tjPromptTexto(ev, ideas), ta = document.getElementById('tjPromptTxt'); ta.value = t; ta.style.display = '';
+  try { await navigator.clipboard.writeText(t); toast('📋 Prompt copiado. Pégalo en Claude'); } catch (e) { ta.select(); try { document.execCommand('copy'); toast('📋 Prompt copiado'); } catch (e2) { toast('Selecciona el texto y cópialo'); } }
+}
+function tjUsarResp(evId) {
+  const ev = (DB.evaluaciones || []).find(x => x.id === evId); if (!ev) return;
+  const j = (DB.jugadores || []).find(x => x.id === ev.jugadorId) || {};
+  let t = _iaLimpiar((document.getElementById('tjResp') || {}).value || '').replace(/^#+\s.*$/gm, '').replace(/\*\*/g, '').replace(/^["“«]|["”»]$/g, '').trim();
+  if (!t) { toast('Pega primero la respuesta de Claude'); return; }
+  t = t.replace(/\[\s*NOMBRE\s*\]/gi, j.nombre || '');
+  const m = document.getElementById('evTarjMsg'); m.value = t.slice(0, Number(m.maxLength) > 0 ? m.maxLength : 600);
+  if (t.length > m.value.length) toast('⚠️ El texto era largo y se ha recortado. Revísalo.'); else toast('✅ Mensaje listo');
+  m.focus(); m.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function _evTarjetaHTML(ev, msg) {
   const j = (DB.jugadores || []).find(x => x.id === ev.jugadorId) || {};
@@ -10811,7 +10854,8 @@ function _evTarjetaHTML(ev, msg) {
   const nombre = _escHtml((j.nombre || '').trim()), apellidos = _escHtml((j.apellidos || '').trim());
   const iniciales = ((j.nombre || '?')[0] + ((j.apellidos || '')[0] || '')).toUpperCase();
   const fecha = _convFmtFecha(_limpiarFecha(ev.fecha));
-  const mejores = CAMPOS_ASPECTOS_EVAL.filter(c => v(c) != null).sort((a, b) => v(b) - v(a)).slice(0, 2);
+  const maxV = Math.max(...CAMPOS_ASPECTOS_EVAL.map(c => v(c) || 0)), mejores = maxV >= 3 ? CAMPOS_ASPECTOS_EVAL.filter(c => v(c) === maxV) : [];
+  const NOMBLQ = { 'TÉC': 'Técnica', 'FÍS': 'Físico', 'ACT': 'Actitud' };
   const nomA = {}; _EVAL_GRUPOS.forEach(([, ...as]) => as.forEach(([c, l]) => nomA[c] = l));
   return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tarjeta · ${nombre} ${apellidos}</title>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@500;700;800;900&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
@@ -10821,19 +10865,19 @@ function _evTarjetaHTML(ev, msg) {
     body{margin:0;background:#d9d6d3;font-family:'Barlow',Arial,sans-serif;}
     .bar{position:sticky;top:0;z-index:5;background:#141015;padding:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;}
     .bar button{border:0;border-radius:8px;padding:10px 18px;font-weight:800;font-size:14px;cursor:pointer;background:#E8B930;color:#141015;} .bar button.s{background:#fff;}
-    .hoja{width:210mm;min-height:297mm;margin:16px auto;background:#fff;display:flex;align-items:center;justify-content:center;padding:12mm;}
-    .card{width:150mm;position:relative;border-radius:8mm;overflow:hidden;color:#fff;background:#141015;
+    .hoja{width:210mm;min-height:297mm;margin:16px auto;background:#fff;display:flex;align-items:center;justify-content:center;padding:8mm;}
+    .card{width:158mm;position:relative;border-radius:8mm;overflow:hidden;color:#fff;background:#141015;
       background-image:radial-gradient(circle at 85% 0%,rgba(232,185,48,.35),transparent 45%),radial-gradient(circle at 0% 100%,rgba(123,30,58,.9),transparent 55%),
       repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 10px,transparent 10px 22px),linear-gradient(160deg,#2a1520,#141015 60%);
       box-shadow:0 18px 50px rgba(0,0,0,.35);border:2.5mm solid #E8B930;}
     .card::after{content:'';position:absolute;inset:3mm;border:1px solid rgba(232,185,48,.45);border-radius:5mm;pointer-events:none;}
-    .top{display:flex;justify-content:space-between;align-items:flex-start;padding:9mm 10mm 0;}
-    .ovr{font-family:'Bebas Neue',sans-serif;font-size:86px;line-height:.8;color:#E8B930;text-shadow:0 3px 0 rgba(0,0,0,.4);}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;padding:8mm 10mm 0;}
+    .ovr{font-family:'Bebas Neue',sans-serif;font-size:70px;line-height:.8;color:#E8B930;text-shadow:0 3px 0 rgba(0,0,0,.4);}
     .ovr small{display:block;font-family:'Barlow Condensed';font-weight:800;font-size:15px;letter-spacing:3px;color:#fff;margin-top:6px;}
     .club{text-align:right;font-family:'Barlow Condensed';text-transform:uppercase;} .club b{display:block;font-size:17px;font-weight:900;letter-spacing:1px;} .club span{font-size:13px;letter-spacing:2px;color:#E8B930;font-weight:700;}
-    .avatar{margin:6mm auto 0;width:42mm;height:42mm;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue';font-size:64px;color:#141015;
+    .avatar{margin:2mm auto 0;width:32mm;height:32mm;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue';font-size:52px;color:#141015;
       background:radial-gradient(circle at 35% 30%,#ffe9a3,#E8B930 60%,#b58a14);box-shadow:0 0 0 2mm rgba(255,255,255,.12),0 10px 26px rgba(0,0,0,.45);}
-    .nom{text-align:center;margin-top:5mm;line-height:1;} .nom span{display:block;margin-top:1mm;} .nom b{display:block;font-family:'Bebas Neue';font-size:58px;letter-spacing:2px;} .nom span{font-family:'Barlow Condensed';font-weight:700;font-size:20px;letter-spacing:3px;text-transform:uppercase;color:#d6cfd2;}
+    .nom{text-align:center;margin-top:3mm;line-height:1;} .nom span{display:block;margin-top:1mm;} .nom b{display:block;font-family:'Bebas Neue';font-size:50px;letter-spacing:2px;} .nom span{font-family:'Barlow Condensed';font-weight:700;font-size:20px;letter-spacing:3px;text-transform:uppercase;color:#d6cfd2;}
     .eq{text-align:center;margin-top:3mm;font-family:'Barlow Condensed';font-weight:700;font-size:14px;letter-spacing:2px;text-transform:uppercase;color:#E8B930;}
     .bl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;margin:6mm 10mm 0;}
     .b{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:4mm;padding:3mm 3.5mm;}
@@ -10842,28 +10886,39 @@ function _evTarjetaHTML(ev, msg) {
     .at{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:2mm;row-gap:.8mm;font-size:12.5px;margin:1.8mm 0;color:#eee;} .at span{order:1;} .at b{order:2;text-align:right;font-family:'Barlow Condensed';font-size:15px;} .at i{order:3;grid-column:1/-1;}
     .at i{display:block;height:1.6mm;border-radius:1mm;background:rgba(255,255,255,.12);overflow:hidden;} .at i u{display:block;height:100%;background:linear-gradient(90deg,#E8B930,#ffe9a3);}
     .stars{white-space:nowrap;letter-spacing:1px;} .stars i{font-style:normal;color:rgba(255,255,255,.18);} .stars i.on{color:#E8B930;} .stars i.half{background:linear-gradient(90deg,#E8B930 50%,rgba(255,255,255,.18) 50%);-webkit-background-clip:text;background-clip:text;color:transparent;}
-    .ovr small{line-height:1.5;margin-top:10px;} .ovr small .stars{font-size:20px;letter-spacing:2px;} .ovr small .stars i{font-size:20px;}
+    .ovr small{line-height:1.5;margin-top:10px;} .ovr-l{display:block;font-family:'Barlow Condensed';font-weight:800;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#fff;margin-bottom:4px;} .ovr-de{font-family:'Barlow Condensed';font-size:22px;color:#fff;margin-left:4px;letter-spacing:0;}
+    .avatar{flex-direction:column;line-height:.9;} .avatar span{font-family:'Barlow Condensed';font-weight:800;font-size:12px;letter-spacing:3px;text-transform:uppercase;}
+    .sec-t{margin:6mm 10mm 0;text-align:center;font-family:'Barlow Condensed';font-weight:800;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#E8B930;} .sec-t small{display:block;font-family:'Barlow';font-weight:600;font-size:11px;letter-spacing:0;text-transform:none;color:#cfc6ca;margin-top:1mm;}
+    .sec-t + .bl,.sec-t + .dest{margin-top:2.5mm;}
+    .b h3 span{display:flex;flex-direction:column;font-size:15px;letter-spacing:1px;text-transform:uppercase;} .b h3 span small{font-family:'Barlow';font-weight:600;font-size:10px;letter-spacing:0;text-transform:none;color:#bdb3b7;}
+    .ley{margin:6mm 10mm 0;font-size:11px;line-height:1.5;color:#d6cfd2;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:3mm;padding:3mm 4mm;}
+    .ley b{color:#fff;} .ley span{display:inline-block;margin:1mm 3mm 0 0;white-space:nowrap;color:#E8B930;font-weight:700;} .ley em{display:block;font-style:normal;margin-top:1mm;color:#bdb3b7;} .ovr small .stars{font-size:20px;letter-spacing:2px;} .ovr small .stars i{font-size:20px;}
     .at2{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;margin:1.6mm 0;color:#ddd;line-height:1.15;} .at2 .stars{font-size:14px;letter-spacing:0;}
     .dest{display:flex;justify-content:center;gap:3mm;margin:5mm 10mm 0;flex-wrap:wrap;} .dest span{font-family:'Barlow Condensed';font-weight:800;font-size:13px;letter-spacing:2px;text-transform:uppercase;border:1px solid #E8B930;color:#E8B930;border-radius:20px;padding:1.2mm 4mm;}
-    .msg{margin:6mm 10mm 0;background:#fff;color:#141015;border-radius:4mm;padding:5mm 6mm;position:relative;}
+    .msg{margin:5mm 10mm 0;background:#fff;color:#141015;border-radius:4mm;padding:5mm 6mm;position:relative;}
     .msg::before{content:'';position:absolute;left:0;top:4mm;bottom:4mm;width:1.5mm;background:#7B1E3A;border-radius:0 2mm 2mm 0;}
     .msg h4{margin:0 0 2mm;font-family:'Barlow Condensed';font-weight:900;font-size:15px;letter-spacing:2px;color:#7B1E3A;text-transform:uppercase;}
     .msg p{margin:0;font-size:15px;line-height:1.45;font-weight:600;white-space:pre-line;}
     .msg .f{margin-top:3mm;font-family:'Barlow Condensed';font-weight:800;font-size:15px;letter-spacing:1px;text-align:right;color:#7B1E3A;}
-    .pie{display:flex;justify-content:space-between;padding:5mm 10mm 8mm;font-family:'Barlow Condensed';font-weight:700;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#bdb3b7;}
-    @media print{body{background:#fff;} .bar{display:none;} .hoja{margin:0;}}
+    .pie{display:flex;justify-content:space-between;padding:4mm 10mm 7mm;font-family:'Barlow Condensed';font-weight:700;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#bdb3b7;}
+    .b h3{gap:2mm;} .b h3 em{flex:none;}
+    @media print{body{background:#fff;} .bar{display:none;} .hoja{margin:0;height:297mm;min-height:0;padding:5mm;overflow:hidden;} .card{zoom:.9;}}
     @media screen and (max-width:820px){.hoja{width:auto;min-height:0;margin:0;padding:10px;background:transparent;} .card{width:100%;}}
   </style></head><body>
   <div class="bar"><button onclick="print()">Imprimir / PDF</button><button class="s" onclick="descargar()">Descargar imagen</button></div>
   <div class="hoja"><div class="card" id="card">
-    <div class="top"><div class="ovr">${f1(media)}<small>${est(media)}<br>${_escHtml(nivel.toUpperCase())}</small></div><div class="club"><b>${_escHtml(clubN)}</b><span>${_escHtml(cat)}${eq && comp && _calModalidad(comp) === 'Fútbol 7' ? ' · F7' : ''}</span></div></div>
-    <div class="avatar">${j.dorsal ? _escHtml(j.dorsal) : _escHtml(iniciales)}</div>
+    <div class="top"><div class="ovr"><span class="ovr-l">Valoración general</span>${f1(media)}<span class="ovr-de">/ 5</span><small>${est(media)}<br>${_escHtml(nivel.toUpperCase())}</small></div><div class="club"><b>${_escHtml(clubN)}</b><span>${_escHtml(cat)}${eq && comp && _calModalidad(comp) === 'Fútbol 7' ? ' · F7' : ''}</span></div></div>
+    <div class="avatar">${j.dorsal ? _escHtml(j.dorsal) : _escHtml(iniciales)}<span>${j.dorsal ? 'Dorsal' : ''}</span></div>
     <div class="nom"><b>${nombre}</b><span>${apellidos}</span></div>
     <div class="eq">${_escHtml(eq ? eq.nombre : '')}</div>
-    <div class="bl">${blo.map(b => `<div class="b"><h3>${_escHtml(b.ab)} <em>${f1(b.v)}</em></h3>${b.as.map(([c, l]) => `<div class="at2"><span>${_escHtml(l)}</span>${est(v(c))}</div>`).join('')}</div>`).join('')}</div>
-    ${mejores.length ? `<div class="dest">${mejores.map(c => `<span>★ ${_escHtml(nomA[c])}</span>`).join('')}</div>` : ''}
+    <div class="sec-t">Cómo le valora su entrenador en cada aspecto</div>
+    <div class="bl">${blo.map(b => `<div class="b"><h3><span>${_escHtml(NOMBLQ[b.ab] || b.g)}<small>media del bloque</small></span> <em>${f1(b.v)}</em></h3>${b.as.map(([c, l]) => `<div class="at2"><span>${_escHtml(l)}</span>${est(v(c))}</div>`).join('')}</div>`).join('')}</div>
+    ${mejores.length ? `<div class="sec-t">Sus puntos fuertes <small>(los aspectos con su nota más alta: ${maxV} de 5)</small></div><div class="dest">${mejores.map(c => `<span>${_escHtml(nomA[c])}</span>`).join('')}</div>` : ''}
     ${msg ? `<div class="msg"><h4>Mensaje de tu entrenador</h4><p>${_escHtml(msg)}</p>${ev.evaluador ? `<div class="f">— ${_escHtml(ev.evaluador)}</div>` : ''}</div>` : ''}
-    <div class="pie"><span>${_escHtml(_evalEtiqueta(ev))}</span><span>${_escHtml(fecha)}</span></div>
+    <div class="ley"><b>Cómo leer las estrellas:</b> cada aspecto se puntúa de 1 a 5.
+      <span>★ Necesita refuerzo</span><span>★★ Mejorable</span><span>★★★ Buena</span><span>★★★★ Muy buena</span><span>★★★★★ Excelente</span>
+      <em>Las notas con decimales son medias; la media estrella indica que está a mitad entre dos niveles.</em></div>
+    <div class="pie"><span>Evaluación: ${_escHtml(_evalEtiqueta(ev).replace(/^\S+\s/, ''))}</span><span>${_escHtml(fecha)}</span></div>
   </div></div>
   <script>function descargar(){const c=document.getElementById('card');if(!window.html2canvas){alert('No se pudo cargar el generador de imágenes. Usa Imprimir / PDF.');return;}
     html2canvas(c,{scale:2,backgroundColor:null,useCORS:true}).then(cv=>{const a=document.createElement('a');a.download=${JSON.stringify(('tarjeta_' + (j.nombre || 'jugador')).replace(/\s+/g, '_'))}+'.png';a.href=cv.toDataURL('image/png');a.click();});}<\/script>
