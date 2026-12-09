@@ -1395,6 +1395,8 @@ body.sobrio .ia-paso>b{background:var(--sb-tx);}
 .nd-vacio{font-size:13px;color:var(--gris-suave);}
 .tj-ia{margin-top:12px;border:1px solid var(--gris-linea);border-radius:12px;background:#FBFAFA;} .tj-ia summary{cursor:pointer;padding:10px 12px;font-weight:800;font-size:14px;color:var(--rojo);} .tj-ia-c{padding:0 12px 12px;}
 .tj-ia input{width:100%;padding:9px 10px;border:1px solid #ddd;border-radius:10px;font:inherit;font-size:14px;}
+.tj-fam{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,#2a1520,#141015);color:#fff;border:2px solid #E8B930;cursor:pointer;}
+.tj-fam span{display:flex;flex-direction:column;font-size:13px;} .tj-fam small{color:#E8B930;font-size:12px;} .tj-fam .btn{background:#E8B930!important;color:#141015!important;border:0;}
 </style>
 </head>
 <body>
@@ -2602,8 +2604,8 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.5';      // versión de este archivo (súbela al modificarlo)
-const GS_VERSION_MIN = '2.5.1';   // versión mínima del script de Apps Script que necesita esta app
+const APP_VERSION = '3.6.6';      // versión de este archivo (súbela al modificarlo)
+const GS_VERSION_MIN = '2.5.2';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
   if (gs) { try { localStorage.setItem('clubos_ed_gsver', gs); } catch(e) {} }
@@ -8843,6 +8845,7 @@ function renderVistaFamiliaJugador() {
             <div class="ev-tipo" style="--c:${_evalColorTipo(ev.tipo)}">${_escHtml(_evalEtiqueta(ev))}</div>
             <div style="font-size:12px;color:var(--gris-suave);margin-bottom:6px;">${ev.fecha||'—'} · ${ev.evaluador||'—'} · ${ev.valoracionGeneral||'—'}</div>
             ${ev.observacionesParaFamilia ? `<div style="font-size:13px;">💬 ${ev.observacionesParaFamilia}</div>` : ''}
+            ${ev.mensajeTarjeta ? `<div class="tj-fam" onclick="event.stopPropagation();evTarjetaVer('${ev.id}')"><span>🏆 <b>Hay una tarjeta para ${_escHtml(((DB.jugadores || []).find(x => x.id === ev.jugadorId) || {}).nombre || 'tu jugador')}</b><small>con un mensaje de su entrenador</small></span><button class="btn btn-rojo btn-sm">Ver tarjeta</button></div>` : ''}
             <div style="font-size:11px;color:var(--rojo);margin-top:6px;font-weight:700;">Ver ficha completa →</div>
           </div>`).join('')}
       </div>
@@ -9896,7 +9899,7 @@ function renderEvaluaciones() {
         </div>
         ${ev.observacionesParaFamilia ? `<div style="margin-top:10px;font-size:13px;color:var(--gris-suave);">💬 ${ev.observacionesParaFamilia}</div>` : ''}
         <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
-          ${!esEq ? `<button class="btn btn-rojo btn-sm" onclick="evTarjetaAbrir('${ev.id}')">🏆 Tarjeta</button>` : ''}
+          ${!esEq ? `<button class="btn btn-rojo btn-sm" onclick="evTarjetaAbrir('${ev.id}')">🏆 Tarjeta${ev.mensajeTarjeta ? ' ✓' : ''}</button>` : ''}
           <button class="btn btn-outline btn-sm" onclick="editarEvaluacion('${ev.id}')">✏️ Editar</button>
           <button class="btn btn-sm" style="background:var(--rojo-suave);color:var(--rojo);border:none;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px;" onclick="eliminarEvaluacion('${ev.id}')">🗑️ Eliminar</button>
         </div>
@@ -10796,7 +10799,8 @@ function evTarjetaAbrir(evId) {
       <button class="cal-pop-x" onclick="_popCerrar()" aria-label="Cerrar">✕</button></div>
     <div class="cal-pop-cuerpo">
       <label class="fb-f"><span>Mensaje para ${_escHtml(j ? j.nombre : 'el jugador')}</span>
-        <textarea id="evTarjMsg" rows="5" maxlength="480" style="width:100%;border:1px solid #ddd;border-radius:10px;padding:10px;font:inherit;font-size:14px;" placeholder="Escríbele algo personal: lo que más te ha gustado, un reto para el próximo trimestre…">${_escHtml(ev.observacionesParaFamilia || '')}</textarea></label>
+        <textarea id="evTarjMsg" rows="5" maxlength="480" style="width:100%;border:1px solid #ddd;border-radius:10px;padding:10px;font:inherit;font-size:14px;" placeholder="Escríbele algo personal: lo que más te ha gustado, un reto para el próximo trimestre…">${_escHtml(ev.mensajeTarjeta || ev.observacionesParaFamilia || '')}</textarea></label>
+      <div class="ia-nota" id="tjEstado">${ev.mensajeTarjeta ? '✅ Tarjeta guardada' + (ev.tarjetaFecha ? ' el ' + _escHtml(ev.tarjetaFecha) : '') + '. La familia ya puede verla en "Mi jugador".' : 'Al guardar o generar, la tarjeta queda guardada y la familia podrá verla en "Mi jugador".'}</div>
       <details class="tj-ia"><summary>✨ Ayúdame a redactarlo con IA</summary>
         <div class="tj-ia-c">
           <label class="fb-f"><span>1 · Ideas clave, separadas por comas</span><input id="tjIdeas" placeholder="Ej.: más confianza, buena actitud, categoría mixta, sonrisa, seguir con la resistencia"></label>
@@ -10807,7 +10811,7 @@ function evTarjetaAbrir(evId) {
           <div class="ia-nota">🔒 A la IA no le llega el nombre del niño: va como [NOMBRE] y se cambia al pegar la respuesta.</div>
         </div></details>
       <div class="ia-nota">Se puede imprimir, guardar en PDF o descargar como imagen para enviarla por WhatsApp.</div>
-      <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-rojo" onclick="evTarjetaGenerar('${ev.id}')">Generar tarjeta</button></div></div></div>`;
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px;">${ev.mensajeTarjeta ? `<button class="btn btn-outline" onclick="evTarjetaQuitar('${ev.id}')">Retirar tarjeta</button>` : ''}<button class="btn btn-outline" onclick="evTarjetaGuardar('${ev.id}').then(ok=>{if(ok)toast('💾 Tarjeta guardada')})">💾 Guardar</button><button class="btn btn-rojo" onclick="evTarjetaGenerar('${ev.id}')">Guardar y ver tarjeta</button></div></div></div>`;
   document.body.appendChild(pop); _popAbrir('evTarjPop');
 }
 // ── Asistente IA para el mensaje de la tarjeta ──
@@ -10924,11 +10928,31 @@ function _evTarjetaHTML(ev, msg) {
     html2canvas(c,{scale:2,backgroundColor:null,useCORS:true}).then(cv=>{const a=document.createElement('a');a.download=${JSON.stringify(('tarjeta_' + (j.nombre || 'jugador')).replace(/\s+/g, '_'))}+'.png';a.href=cv.toDataURL('image/png');a.click();});}<\/script>
   </body></html>`;
 }
+// La tarjeta queda guardada en la evaluación (mensajeTarjeta) y la familia la ve en "Mi jugador"
+async function evTarjetaGuardar(evId) {
+  const ev = (DB.evaluaciones || []).find(x => x.id === evId); if (!ev) return false;
+  const msg = ((document.getElementById('evTarjMsg') || {}).value || '').trim();
+  if (!msg) { toast('Escribe el mensaje antes de guardar'); return false; }
+  if (ev.mensajeTarjeta !== msg) { ev.mensajeTarjeta = msg; ev.tarjetaFecha = new Date().toLocaleString('sv-SE').slice(0, 16); await saveCol('evaluaciones'); }
+  const e = document.getElementById('tjEstado'); if (e) e.textContent = '✅ Tarjeta guardada el ' + ev.tarjetaFecha + '. La familia ya puede verla en "Mi jugador".';
+  if (typeof renderEvaluaciones === 'function') try { renderEvaluaciones(); } catch (x) {}
+  return true;
+}
+async function evTarjetaQuitar(evId) {
+  const ev = (DB.evaluaciones || []).find(x => x.id === evId); if (!ev || !confirm('La familia dejará de ver esta tarjeta. ¿Retirarla?')) return;
+  ev.mensajeTarjeta = ''; ev.tarjetaFecha = ''; await saveCol('evaluaciones'); _popCerrar(); try { renderEvaluaciones(); } catch (x) {} toast('Tarjeta retirada');
+}
+function evTarjetaVer(evId) {
+  const ev = (DB.evaluaciones || []).find(x => x.id === evId); if (!ev) return;
+  const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para ver la tarjeta'); return; }
+  w.document.open(); w.document.write(_evTarjetaHTML(ev, ev.mensajeTarjeta || '')); w.document.close();
+}
 function evTarjetaGenerar(evId) {
   const ev = (DB.evaluaciones || []).find(x => x.id === evId); if (!ev) return;
-  const msg = (document.getElementById('evTarjMsg') || {}).value || '';
+  const msg = ((document.getElementById('evTarjMsg') || {}).value || '').trim();
   const w = window.open('', '_blank'); if (!w) { toast('Permite las ventanas emergentes para ver la tarjeta'); return; }
-  w.document.open(); w.document.write(_evTarjetaHTML(ev, msg.trim())); w.document.close(); _popCerrar();
+  w.document.open(); w.document.write(_evTarjetaHTML(ev, msg)); w.document.close();
+  if (msg) evTarjetaGuardar(evId).then(() => _popCerrar()); else _popCerrar();
 }
 
 // ── Evaluar un equipo completo (todos sus jugadores con el mismo sistema) ──
