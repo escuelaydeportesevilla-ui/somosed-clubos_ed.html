@@ -2604,7 +2604,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.6';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.6.7';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.2';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -7700,7 +7700,7 @@ function _golSeg() {
 }
 function _golSegGuardar() { const S = _golSeg(); try { localStorage.setItem(_golSegKey(), JSON.stringify({ modo: S.modo, eqs: [...S.eqs], desc: [...S.desc] })); } catch (e) {} }
 function _golCuenta(eqId) { const S = _golSeg(); return S.modo === 'todos' || S.eqs.has(eqId); }
-function actaDescartar(id) { const S = _golSeg(); S.desc.has(id) ? S.desc.delete(id) : S.desc.add(id); _golSegGuardar(); renderActas(); toast(S.desc.has(id) ? '⚪ Acta descartada: no cuenta para goleadores' : '↩️ El acta vuelve a contar'); }
+function actaDescartar(id) { const S = _golSeg(); S.desc.has(id) ? S.desc.delete(id) : S.desc.add(id); _golSegGuardar(); renderActas(); if (window._popAbierto === 'mjActaPop') mjActaVer(id); toast(S.desc.has(id) ? '⚪ Acta descartada: no cuenta para goleadores' : '↩️ El acta vuelve a contar'); }
 function _actaGolEstado(p) {
   let ga = []; try { ga = JSON.parse(p.golesAsignados || '[]'); } catch (e) {} if (!Array.isArray(ga)) ga = [];
   if (_golSeg().desc.has(p.id)) return { est: 'na', ico: '⚪', txt: 'Descartada', tot: 0, asig: 0 };
@@ -7720,7 +7720,7 @@ async function actaFinalizar(id) {
   const p = (DB.partidos || []).find(x => x.id === id); if (!p || !_puedeFinalizarActa(p)) return;
   if (p.actaRevisada) { p.actaRevisada = ''; toast('↩️ Acta reabierta'); }
   else { p.actaRevisada = new Date().toLocaleString('sv-SE').slice(0, 16) + ' · ' + (sesion.nombre || sesion.user || ''); toast('✔️ Acta finalizada: sigue contando y sale de la lista'); }
-  await saveCol('partidos'); renderActas();
+  await saveCol('partidos'); renderActas(); if (window._popAbierto === 'mjActaPop') { mjActaVer(id); if (typeof renderMisJornadas === 'function') renderMisJornadas(); }
 }
 function _actaCard(p, resaltar) {
   const isFamilia = sesion.rol === 'familias', local = DB.equipos.find(e => e.id === p.localId), visit = DB.equipos.find(e => e.id === p.visitanteId), G = isFamilia ? null : _actaGolEstado(p);
@@ -7957,6 +7957,7 @@ function _golFiltrar(q) {
   const cur = sel.selectedOptions[0]; if (pri && (!cur || cur.hidden || q)) sel.value = pri.value;
 }
 function abrirActaPartido(partidoId) {
+  if (window._popAbierto === 'mjActaPop') _popCerrar();
   DB.actaEditId = partidoId;
   const p = DB.partidos.find(x=>x.id===partidoId); if (!p) return;
   const permiso = _permisoActa(p); if (!permiso) { toast('No tienes permiso para este acta'); return; }
@@ -12612,8 +12613,22 @@ function _mjPartidoCard(p, sel) {
       <div class="mjc-info"><span>🗓️ <b>${_escHtml(_mjFechaTxt(p.fecha))}</b>${hora ? ' · ⏰ <b>' + _escHtml(hora) + '</b>' : ''}</span><span>📍 ${_escHtml(p.campo || 'Lugar por confirmar')}</span></div>
       ${av ? _avisoBadge(p, _puedeEditarPartido(p)) : ''}
       ${_mjEsGestor() && mio && (sesion.rol === 'admin' || _eqEsDeClub(mio)) ? `<button class="btn ${_convpConocida(_convpId(p.id, mio.id)) ? 'btn-outline' : 'btn-rojo'} btn-sm" style="margin-top:10px;" onclick="convPartidoAbrir('${p.id}','${mio.id}')">${_convpConocida(_convpId(p.id, mio.id)) ? '📊 Ver estado' : '📣 Convocatoria'}</button>` : ''}
+      ${jug || p.acta || p.golesAsignados ? `<button class="btn btn-outline btn-sm" style="margin-top:10px;margin-right:6px;" onclick="mjActaVer('${p.id}')">📋 Acta${p.actaRevisada ? ' ✔️' : ''}</button>` : ''}
       ${_permisoActa(p) === 'club' ? `<button class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="abrirActaPartido('${p.id}')">⚽ Goleadores</button><button class="btn btn-outline btn-sm" style="margin-top:10px;margin-left:6px;" onclick="editarPartido('${p.id}')">✏️ Editar</button>${!av && !jug ? `<button class="btn btn-outline btn-sm" style="margin-top:10px;margin-left:6px;" onclick="suspenderPartido('${p.id}')">⚠️ Suspender</button>` : ''}` : ''}
     </div></div>`;
+}
+function mjActaVer(id) {
+  const p = (DB.partidos || []).find(x => x.id === id); if (!p) return;
+  const mE = {}; (DB.equipos || []).forEach(e => mE[e.id] = e);
+  const comp = (DB.competiciones || []).find(c => c.id === p.competicionId), pc = _compPartes(comp);
+  document.getElementById('mjActaPop')?.remove();
+  const pop = document.createElement('div'); pop.className = 'cal-pop-fondo'; pop.id = 'mjActaPop'; pop.style.display = 'none';
+  pop.innerHTML = `<div class="cal-pop-caja" role="dialog" aria-modal="true" style="max-width:640px;"><div class="cal-pop-cab" style="--c:${p.competicionId ? _calColorComp(p.competicionId) : '#7B1E3A'};">
+      <div style="min-width:0;"><div class="cal-pop-cat">📋 Acta · J${_escHtml(p.jornada)}</div><div class="cal-pop-nom">${_escHtml(pc.cat || (comp ? comp.nombre : ''))}</div></div>
+      <button class="cal-pop-x" onclick="_popCerrar()" aria-label="Cerrar">✕</button></div>
+      <div class="cal-pop-cuerpo">${_actaCard(p, _mjSeleccion())}
+      ${(TABS_POR_ROL[sesion.rol] || []).includes('actas') ? `<button class="btn btn-outline btn-sm" onclick="_popCerrar();activarTab('actas')">Ir a Actas</button>` : ''}</div></div>`;
+  document.body.appendChild(pop); _popAbrir('mjActaPop');
 }
 function _mjProximaJornada(parts) {
   const hoy = new Date().toISOString().slice(0, 10);
