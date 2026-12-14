@@ -1293,6 +1293,10 @@ body.cal-pop-on{overflow:hidden;}
 .rr-res input{width:56px;text-align:center;font-size:20px;font-weight:900;padding:6px;border:2px solid #ddd;border-radius:10px;}
 .rr-acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
 @media (max-width:640px){.rr-res{grid-template-columns:1fr 48px auto 48px 1fr;} .rr-res input{width:48px;} .rr-eq{font-size:13px;}}
+.ac-ayuda{font-size:12px;color:var(--gris-suave);line-height:1.5;}
+.ac-resumen{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--gris-texto);margin:4px 2px 10px;}
+.ac-resumen b{color:var(--negro,#1F1A1C);}
+.ac-resumen button{border:1px solid #ddd;background:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;}
 .ac-barra{background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:10px;}
 .ac-fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center;} .ac-fila input{flex:1 1 240px;padding:9px 12px;border:1px solid #ddd;border-radius:10px;font:inherit;font-size:14px;}
 .ac-lbl{font-size:12px;font-weight:800;color:var(--gris-suave);text-transform:uppercase;letter-spacing:.5px;margin-right:2px;}
@@ -2604,7 +2608,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.7';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.6.8';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.2';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -7805,7 +7809,16 @@ function _actasEqBusqueda() {
   if (F.modo === 'fav') return new Set(_mjSeleccion());
   return null;
 }
-function _actasSet(k, v) { window._acF[k] = v; renderActas(); }
+function _actasResumen(n) {
+  const F = window._acF, f = [];
+  if (F.q) f.push('equipo "' + _escHtml(F.q) + '"'); else if (F.modo === 'fav') f.push('⭐ mis equipos');
+  f.push(F.rev === 'fin' ? 'finalizadas' : F.rev === 'todas' ? 'todas (revisadas o no)' : 'por revisar');
+  if (F.gol) f.push({ sin: 'sin goleadores', parcial: 'goleadores incompletos', ok: 'goleadores completos', na: 'no se cuentan' }[F.gol]);
+  const hay = F.q || F.modo === 'fav' || F.rev || F.gol;
+  return `<div class="ac-resumen"><span><b>${n}</b> acta${n === 1 ? '' : 's'} · ${f.join(' · ')}</span>${hay ? `<button type="button" onclick="_actasLimpiar()">✕ Quitar filtros</button>` : ''}</div>`;
+}
+function _actasLimpiar() { window._acF = { modo: 'todas', q: '', gol: '', rev: '' }; const i = document.getElementById('acBuscar'); if (i) i.value = ''; renderActas(); }
+function _actasSet(k, v) { window._acF[k] = (k === 'gol' && window._acF.gol === v) ? '' : v; renderActas(); }
 function _actasBarra(jugados) {
   const b = document.getElementById('actasBarra'); if (!b) return;
   if (sesion.rol === 'familias') { b.innerHTML = ''; return; }
@@ -7815,7 +7828,7 @@ function _actasBarra(jugados) {
   const S = _golSeg(), nEq = new Set(jugados.flatMap(p => [p.localId, p.visitanteId])).size;
   const chip = (k, v, l, extra) => `<button type="button" class="ac-chip${F[k] === v ? ' on' : ''}${extra || ''}" onclick="_actasSet('${k}','${v}')">${l}</button>`;
   const inp = document.getElementById('acBuscar'), foco = document.activeElement === inp;
-  if (!inp) b.innerHTML = `<div class="ac-barra"><div class="ac-fila"><input id="acBuscar" placeholder="🔎 Buscar equipo para destacar sus actas…" autocomplete="off" oninput="window._acF.q=this.value;renderActas()"><span id="acModos"></span></div><div class="ac-fila" id="acEstado"></div><div class="ac-fila" id="acGoles"></div></div>`;
+  if (!inp) b.innerHTML = `<div class="ac-barra"><div class="ac-fila"><input id="acBuscar" placeholder="🔎 Buscar equipo para destacar sus actas…" autocomplete="off" oninput="window._acF.q=this.value;renderActas()"><span id="acModos"></span></div><div class="ac-fila" id="acEstado"></div><div class="ac-fila" id="acGoles"></div><div class="ac-ayuda">Toca un filtro y debajo aparece la lista de actas que cumplen. <b>Por revisar</b>: aún no las has dado por finalizadas. <b>Sin goleadores / Incompletas</b>: hay goles sin asignar a ningún jugador. <b>Completas</b>: todos los goles tienen goleador.</div></div>`;
   const nFin = base.filter(p => p.actaRevisada).length;
   document.getElementById('acEstado').innerHTML = `<span class="ac-lbl">Actas:</span>` + chip('rev', '', `📝 Por revisar <small>${base.length - nFin}</small>`) + chip('rev', 'fin', `✔️ Finalizadas <small>${nFin}</small>`, ' ac-c-ok') + chip('rev', 'todas', `Todas <small>${base.length}</small>`);
   document.getElementById('acModos').innerHTML = chip('modo', 'todas', '📋 Todas') + chip('modo', 'fav', `⭐ Mis equipos <small>${_mjSeleccion().size}</small>`) + (F.q ? `<button type="button" class="ac-chip" onclick="window._acF.q='';document.getElementById('acBuscar').value='';renderActas()">✕ Limpiar</button>` : '');
@@ -7833,19 +7846,20 @@ function renderActas() {
   const finPorComp = {}; jugados.forEach(p => { if (p.actaRevisada) finPorComp[p.competicionId || '__none__'] = (finPorComp[p.competicionId || '__none__'] || 0) + 1; });
   if (!isFamilia && window._acF.rev !== 'todas') jugados = jugados.filter(p => window._acF.rev === 'fin' ? !!p.actaRevisada : !p.actaRevisada);
   if (!isFamilia && window._acF.gol) jugados = jugados.filter(p => _actaGolEstado(p).est === window._acF.gol);
-  if (!isFamilia && !jugados.length) { el.innerHTML = `<div class="empty-state"><div class="ei">✔️</div><p>${window._acF.rev === 'fin' ? 'Aún no has finalizado ninguna acta.' : 'No queda ninguna acta por revisar con este filtro.'}</p></div>`; return; }
-  if (eqsAc) {
-    // Vista destacada: solo las actas de los equipos buscados / favoritos, de la más reciente a la más antigua
-    const L = jugados.filter(p => eqsAc.has(p.localId) || eqsAc.has(p.visitanteId)).sort((a, b) => String(_limpiarFecha(b.fecha)).localeCompare(String(_limpiarFecha(a.fecha))));
-    if (!L.length) { el.innerHTML = `<div class="empty-state"><div class="ei">🔎</div><p>${eqsAc.size ? 'No hay actas que coincidan.' : 'No tienes equipos marcados en ⭐ Mi jornada.'}</p></div>`; return; }
+  const verLista = !isFamilia && (eqsAc || window._acF.gol || window._acF.rev === 'fin');
+  if (verLista) {
+    // Vista lista: actas de los equipos buscados / favoritos o del filtro elegido, de la más reciente a la más antigua
+    const L = (eqsAc ? jugados.filter(p => eqsAc.has(p.localId) || eqsAc.has(p.visitanteId)) : jugados).sort((a, b) => String(_limpiarFecha(b.fecha)).localeCompare(String(_limpiarFecha(a.fecha))));
+    const res = _actasResumen(L.length);
+    if (!L.length) { el.innerHTML = res + `<div class="empty-state"><div class="ei">🔎</div><p>${eqsAc && !eqsAc.size && !window._acF.q ? 'No tienes equipos marcados en ⭐ Mi jornada.' : 'Ninguna acta cumple todos estos filtros a la vez.'}</p></div>`; return; }
     const grupos = {}; L.forEach(p => (grupos[p.competicionId || '__none__'] = grupos[p.competicionId || '__none__'] || []).push(p));
-    el.innerHTML = `<div class="eqf-res"><b>${L.length}</b> acta${L.length === 1 ? '' : 's'} destacada${L.length === 1 ? '' : 's'}</div>` + Object.entries(grupos).sort((a, b) => _calOrdenComp(a[0]) - _calOrdenComp(b[0])).map(([cid, ps]) => {
+    el.innerHTML = res + Object.entries(grupos).sort((a, b) => _calOrdenComp(a[0]) - _calOrdenComp(b[0])).map(([cid, ps]) => {
       const c = (DB.competiciones || []).find(x => x.id === cid);
       return `<div class="eqg"><div class="eqg-cab" style="--c:${_calColorComp(cid)}"><span>${_escHtml(c ? (_compPartes(c).cat || c.nombre) : 'Sin competición')}</span><small>${ps.length} acta${ps.length === 1 ? '' : 's'}</small></div><div class="ac-grid">${ps.map(p => _actaCard(p, eqsAc)).join('')}</div></div>`; }).join('');
     return;
   }
   if (!jugados.length) {
-    el.innerHTML = '<div class="empty-state"><div class="ei">📋</div><p>No hay actas disponibles aún.</p></div>'; return;
+    el.innerHTML = (isFamilia ? '' : _actasResumen(0)) + `<div class="empty-state"><div class="ei">📋</div><p>${isFamilia ? 'No hay actas disponibles aún.' : 'No queda ninguna acta por revisar.'}</p></div>`; return;
   }
   const compGroups = {};
   jugados.forEach(p => {
