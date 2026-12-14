@@ -2608,7 +2608,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.9';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.7.0';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.2';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -7395,15 +7395,14 @@ function renderGoleadores() {
     });
   });
 
-  const sorted = [...DB.goleadores].sort((a,b)=>b.goles-a.goles);
+  const sorted = _golAgrupado().sort((a,b)=>b.goles-a.goles);
   el.innerHTML = '<div class="card">' +
     sorted.map((g,i) => {
       const eq  = DB.equipos.find(e=>e.id===g.equipoId);
       const comp = eq ? (DB.competiciones||[]).find(c=>c.id===eq.competicionId) : null;
       const pos = i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'º';
-      const key  = g.equipoId + '|' + g.jugador.toLowerCase();
-      const partidos = partidosPorJugador[key] || [];
-      const detalleId = 'gol-detalle-' + g.id;
+      const partidos = Object.keys(g.por).flatMap(eid => partidosPorJugador[eid + '|' + g.jugador.toLowerCase()] || []).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+      const detalleId = 'gol-detalle-' + g.ids[0];
       const detalleHtml = partidos.length
         ? `<details id="${detalleId}" style="margin-top:6px;">
             <summary style="font-size:11px;color:var(--gris-suave);cursor:pointer;user-select:none;">Ver partidos (${partidos.length})</summary>
@@ -7419,12 +7418,12 @@ function renderGoleadores() {
       return `<div class="goleador-row" style="flex-wrap:wrap;">
         <div class="goleador-pos">${pos}</div>
         <div style="flex:1;min-width:0;">
-          <div class="goleador-name">${nombreCorto(g.jugador)}</div>
-          <div class="goleador-equipo">${eq?eq.nombre:''}${isFamilia&&comp?' · '+comp.nombre:''}</div>
+          <div class="goleador-name">${nombreCorto(g.jugador)}${g.inv ? ' <span title="Incluye goles como invitado" style="color:var(--rojo);">*</span>' : ''}</div>
+          <div class="goleador-equipo">${eq?eq.nombre:''}${isFamilia&&comp?' · '+comp.nombre:''}${g.inv ? `<div style="font-size:11px;color:var(--rojo);">${_escHtml(_golInvTxt(g))} (invitado)</div>` : ''}</div>
           ${detalleHtml}
         </div>
         <div class="goleador-goles">${g.goles} ⚽</div>
-        ${isAdmin?`<button class="btn btn-xs btn-outline" onclick="eliminarGol('${g.id}')">🗑️</button>`:''}
+        ${isAdmin && g.ids.length === 1 ?`<button class="btn btn-xs btn-outline" onclick="eliminarGol('${g.ids[0]}')">🗑️</button>`:''}
       </div>`;
     }).join('') + '</div>';
 }
@@ -7441,9 +7440,31 @@ function _golComps() {
       return { id, nombre: id === '__none__' || !c ? 'Sin competición' : (p.cat ? p.cat.toUpperCase() + (p.temp ? ' · ' + p.temp : '') + ' — ' + p.nom : c.nombre) }; })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
+// Une los goles de un mismo jugador marcados con distintos equipos de su club (juega como invitado).
+// Devuelve [{jugador, equipoId (equipo propio), goles (total), inv (goles con otros equipos), otros:[{equipoId,goles}], ids:[...]}]
+function _golAgrupado() {
+  const mE = {}; (DB.equipos || []).forEach(e => mE[e.id] = e);
+  const clubs = id => _eqClubs(mE[id]).filter(c => c !== 'cbedadmin');
+  const fichas = {}; (DB.jugadores || []).forEach(j => { const k = _calNorm((j.nombre || '') + ' ' + (j.apellidos || '')).replace(/\s+/g, ' ').trim(); if (k) (fichas[k] = fichas[k] || []).push(j); });
+  const grupos = [];
+  (DB.goleadores || []).filter(g => Number(g.goles) > 0 && g.jugador).forEach(g => {
+    const k = _calNorm(g.jugador).replace(/\s+/g, ' ').trim();
+    let G = grupos.find(x => x.k === k); // mismo nombre completo = mismo jugador, juegue con el equipo que juegue
+    if (!G) { G = { k, jugador: g.jugador, eqs: [], por: {}, ids: [] }; grupos.push(G); }
+    if (!G.eqs.includes(g.equipoId)) G.eqs.push(g.equipoId);
+    G.por[g.equipoId] = (G.por[g.equipoId] || 0) + (Number(g.goles) || 0); G.ids.push(g.id);
+  });
+  return grupos.map(G => {
+    const ficha = (fichas[G.k] || []).find(j => G.eqs.includes(j.equipoId)) || (fichas[G.k] || [])[0];
+    const casa = ficha && ficha.equipoId ? ficha.equipoId : G.eqs.slice().sort((a, b) => G.por[b] - G.por[a])[0];
+    const goles = Object.values(G.por).reduce((a, b) => a + b, 0), otros = G.eqs.filter(e => e !== casa).map(e => ({ equipoId: e, goles: G.por[e] }));
+    return { jugador: G.jugador, equipoId: casa, goles, inv: otros.reduce((a, o) => a + o.goles, 0), otros, ids: G.ids, por: G.por };
+  });
+}
+function _golInvTxt(p) { return p.otros.map(o => '*' + o.goles + ' con ' + (((DB.equipos || []).find(e => e.id === o.equipoId) || {}).nombre || 'otro equipo')).join(' · '); }
 function _golRanking(compId, max) {
-  const l = (DB.goleadores || []).filter(g => Number(g.goles) > 0 && (!compId || _golCompDe(g) === compId))
-    .map(g => ({ nombre: _golNombre(g.jugador), equipo: ((DB.equipos || []).find(e => e.id === g.equipoId) || {}).nombre || '', goles: Number(g.goles) || 0 }))
+  const l = _golAgrupado().filter(g => !compId || _golCompDe(g) === compId)
+    .map(g => ({ nombre: _golNombre(g.jugador) + (g.inv ? ' *' : ''), equipo: (((DB.equipos || []).find(e => e.id === g.equipoId) || {}).nombre || '') + (g.inv ? ' · ' + _golInvTxt(g) : ''), goles: g.goles, inv: g.inv }))
     .sort((a, b) => b.goles - a.goles || a.nombre.localeCompare(b.nombre, 'es'));
   l.forEach((g, i) => { g.pos = !i ? 1 : (l[i - 1].goles === g.goles ? l[i - 1].pos : l[i - 1].pos + 1); }); // empates comparten puesto, numeración seguida (1,2,2,3…)
   return max ? l.slice(0, max) : l;
@@ -7479,7 +7500,7 @@ async function _golCanvas(compId, top) {
   try { await Promise.all(['900 60px "Barlow Condensed"', '700 30px "Barlow Condensed"', '600 26px Barlow'].map(f => document.fonts.load(f))); } catch (e) {}
   const C = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', B = 'Barlow, Arial, sans-serif';
   const lista = _golRanking(compId, top), tit = _golTitulo(compId);
-  const W = 1080, HEAD = 330, ROW = 74, PODIO = 3, FOOT = 110;
+  const W = 1080, HEAD = 330, ROW = 74, PODIO = 3, FOOT = 150;
   let kP = PODIO; while (kP > 1 && lista.filter(p => p.pos <= kP).length > 5) kP--; // el podio nunca parte un empate
   const nPod = Math.min(5, lista.filter(p => p.pos <= kP).length), resto = lista.slice(nPod);
   const H = HEAD + nPod * 112 + (resto.length ? 24 + resto.length * ROW : 0) + FOOT;
@@ -7524,6 +7545,7 @@ async function _golCanvas(compId, top) {
     });
   }
   // Pie
+  if (lista.some(p => p.inv)) { x.fillStyle = '#E8C66A'; x.font = `600 20px ${B}`; x.fillText('* Incluye goles marcados como invitado con otro equipo', 64, H - 110); }
   x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(64, H - 86, W - 128, 2);
   x.fillStyle = '#fff'; x.globalAlpha = .8; x.font = `600 22px ${B}`;
   x.fillText('Actualizado el ' + new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }), 64, H - 44);
@@ -7587,7 +7609,7 @@ function golExportarPDF() {
     @media print{body{padding:0;}}
   </style></head><body>
   <header><div class="k">ESCUELA &amp; DEPORTE</div><h1>MÁXIMOS GOLEADORES</h1><div class="f">Actualizado el ${fecha}</div></header>
-  ${secc}<footer>ClubOS ED · nombre y primer apellido</footer>
+  ${secc}<footer>${comps.some(c => _golRanking(c.id).some(p => p.inv)) ? '* Incluye goles marcados como invitado con otro equipo · ' : ''}ClubOS ED · nombre y primer apellido</footer>
   <script>window.onload=function(){setTimeout(function(){window.print();},400);}<\/script></body></html>`);
   v.document.close();
 }
