@@ -2608,7 +2608,7 @@ function _estiloAplicar() {
 document.addEventListener('DOMContentLoaded', () => _estiloAplicar());
 
 
-const APP_VERSION = '3.6.8';      // versión de este archivo (súbela al modificarlo)
+const APP_VERSION = '3.6.9';      // versión de este archivo (súbela al modificarlo)
 const GS_VERSION_MIN = '2.5.2';   // versión mínima del script de Apps Script que necesita esta app
 function _verNum(v) { return String(v || '0').split('.').map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0); }
 function actualizarVersiones(gs) {
@@ -7465,7 +7465,7 @@ function golExportarAbrir() {
     <label class="golx-lbl">Competición</label>
     <select id="golExpComp" class="golx-sel">${comps.length > 1 ? '<option value="">Todas las competiciones</option>' : ''}${comps.map(c => `<option value="${_escHtml(c.id)}">${_escHtml(c.nombre)}</option>`).join('')}</select>
     <label class="golx-lbl">Jugadores en la imagen</label>
-    <select id="golExpTop" class="golx-sel"><option value="10">Top 10</option><option value="15" selected>Top 15</option><option value="20">Top 20</option><option value="25">Top 25</option></select>
+    <select id="golExpTop" class="golx-sel"><option value="10">Top 10</option><option value="15" selected>Top 15</option><option value="20">Top 20</option><option value="25">Top 25</option><option value="30">Top 30</option><option value="40">Top 40</option><option value="50">Top 50</option></select>
     <div class="golx-bts">
       <button class="btn btn-rojo" onclick="golExportarImagen()">🖼️ Imagen (WhatsApp / redes)</button>
       <button class="btn btn-outline" onclick="golExportarPDF()">📄 PDF / imprimir (completo)</button>
@@ -7646,7 +7646,7 @@ function abrirModalGol(equipoFijo) {
     const nomEq = id => ((DB.equipos || []).find(e => e.id === id) || {}).nombre || '';
     if (jugs.length || otros.length) {
       wrap.innerHTML = `<label>Jugador</label>
-        ${otros.length ? `<input id="golBuscar" placeholder="🔎 Buscar (también de otros equipos del club)…" oninput="_golFiltrar(this.value)" autocomplete="off" style="margin-bottom:6px;">` : ''}
+        <input id="golBuscar" placeholder="🔎 Buscar jugador${otros.length ? ' (también de otros equipos del club)' : ''}…" oninput="_golFiltrar(this.value)" autocomplete="off" style="margin-bottom:6px;">
         <select id="golJugador" size="${Math.min(8, jugs.length + otros.length + 2)}" style="height:auto;">
         ${jugs.length ? `<optgroup label="Este equipo">${jugs.map(j=>`<option value="${_escHtml(j.nombre + (j.apellidos ? ' ' + j.apellidos : ''))}">${j.dorsal?'#'+j.dorsal+' ':''}${_escHtml(j.nombre)} ${_escHtml(j.apellidos||'')}</option>`).join('')}</optgroup>` : ''}
         ${otros.length ? `<optgroup label="🔁 Otros equipos del club (juega cedido)">${otros.map(j=>`<option value="${_escHtml(j.nombre + (j.apellidos ? ' ' + j.apellidos : ''))}">${_escHtml(j.nombre)} ${_escHtml(j.apellidos||'')} · ${_escHtml(nomEq(j.equipoId))}</option>`).join('')}</optgroup>` : ''}
